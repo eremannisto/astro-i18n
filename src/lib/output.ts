@@ -49,7 +49,7 @@ export const Output = {
    * and sends the browser to the stored locale or to the default locale.
    */
   writeDetectPage(dir: URL, config: ResolvedI18nConfig): void {
-    const supported = config.locales.map((l: LocaleConfig) => l.code)
+    const supported = config.locales.map((localeConfig: LocaleConfig) => localeConfig.code)
     const slash = config.trailingSlash === "never" ? "" : "/"
 
     const html = `<!DOCTYPE html>

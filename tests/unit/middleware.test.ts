@@ -8,6 +8,8 @@ type Options = {
   rewrite?: (path: string) => Promise<Response>
 }
 
+const next = () => Promise.resolve(new Response("next"))
+
 async function load(prefixDefaultLocale: boolean, base = "", trailingSlash = "ignore") {
   vi.resetModules()
   vi.doMock("virtual:astro-i18n/config", () => ({
@@ -40,7 +42,6 @@ async function load(prefixDefaultLocale: boolean, base = "", trailingSlash = "ig
         new Response(null, { status, headers: { location: url } }),
       rewrite: options.rewrite ?? ((path: string) => Promise.resolve(new Response(path))),
     }
-    const next = () => Promise.resolve(new Response("next"))
     const response = (await onRequest(context as any, next)) as Response
     return { response, body: await response.text() }
   }
@@ -126,26 +127,29 @@ describe("prefixDefaultLocale: false", () => {
 
   it("renders the 404 page when the rewritten page answers with an empty 404", async () => {
     const run = await load(false)
-    const rewrite = (path: string) =>
-      Promise.resolve(path === "/404" ? new Response(path) : new Response(null, { status: 404 }))
-    const { response, body } = await run("/banana", { rewrite })
+    const { response, body } = await run("/banana", {
+      rewrite: (path) =>
+        Promise.resolve(path === "/404" ? new Response(path) : new Response(null, { status: 404 })),
+    })
     expect(response.status).toBe(404)
     expect(body).toBe("/404")
   })
 
   it("keeps a 404 with a body, so the 404 page does not render two times", async () => {
     const run = await load(false)
-    const rewrite = (path: string) => Promise.resolve(new Response(path, { status: 404 }))
-    const { response, body } = await run("/restricted", { rewrite })
+    const { response, body } = await run("/restricted", {
+      rewrite: (path) => Promise.resolve(new Response(path, { status: 404 })),
+    })
     expect(response.status).toBe(404)
     expect(body).toBe("/en/restricted")
   })
 
   it("renders the 404 page when the rewrite throws", async () => {
     const run = await load(false)
-    const rewrite = (path: string) =>
-      path === "/404" ? Promise.resolve(new Response(path)) : Promise.reject(new Error())
-    const { response, body } = await run("/banana", { rewrite })
+    const { response, body } = await run("/banana", {
+      rewrite: (path) =>
+        path === "/404" ? Promise.resolve(new Response(path)) : Promise.reject(new Error()),
+    })
     expect(response.status).toBe(404)
     expect(body).toBe("/404")
   })

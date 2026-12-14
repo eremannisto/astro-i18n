@@ -46,14 +46,14 @@ export const Config = {
       // Locale direction must be valid
       if (locale.direction && locale.direction !== "ltr" && locale.direction !== "rtl") {
         throw new Error(
-          `${NAME} Locale "${locale.code}" has an invalid direction "${locale.direction}". Must be "ltr" or "rtl".`
+          `${NAME} Locale "${locale.code}" has an invalid direction "${String(locale.direction)}". Must be "ltr" or "rtl".`
         )
       }
     }
 
     // Locales must be unique
-    const codes = config.locales.map((l) => l.code)
-    const duplicates = codes.filter((c, i) => codes.indexOf(c) !== i)
+    const codes = config.locales.map((localeConfig) => localeConfig.code)
+    const duplicates = codes.filter((code, index) => codes.indexOf(code) !== index)
     if (duplicates.length > 0) {
       throw new Error(`${NAME} Duplicate locale codes: ${duplicates.join(", ")}.`)
     }

@@ -43,8 +43,9 @@ function watchTranslations(
       const data = Translations.load(resolved)
       Translations.validate(data, resolved.defaultLocale, logger)
       onReload(data)
-    } catch (e) {
-      logger.error(`Failed to reload translations: ${(e as Error).message}`)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      logger.error(`Failed to reload translations: ${message}`)
       return
     }
 

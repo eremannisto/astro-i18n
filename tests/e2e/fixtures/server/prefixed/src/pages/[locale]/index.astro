@@ -15,8 +15,12 @@ const { code, t } = Locale.use(Astro)
   <body>
     <h1 data-testid="title">{t("nav.home")}</h1>
     <nav>
-      <a data-testid="home" href={Locale.url(code, "/")}>{t("nav.home")}</a>
-      <a data-testid="about" href={Locale.url(code, "/about")}>{t("nav.about")}</a>
+      <a data-testid="home" href={Locale.url(code, "/")}>
+        {t("nav.home")}
+      </a>
+      <a data-testid="about" href={Locale.url(code, "/about")}>
+        {t("nav.about")}
+      </a>
     </nav>
     {Locale.get().map((locale) => (
       <button data-testid={`switch-${locale.code}`} data-locale={locale.code}>

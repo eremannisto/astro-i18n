@@ -1,53 +1,71 @@
-import {
-  Paths
-} from "./chunk-HZWZ5KVJ.js";
-import {
-  FALLBACK_PATTERN
-} from "./chunk-M3HKFVOR.js";
-
-// src/middleware.ts
-import { config } from "virtual:astro-i18n/config";
 import { defineMiddleware } from "astro/middleware";
-var codes = config.locales.map((l) => l.code);
+import { config } from "virtual:astro-i18n/config";
+import "./constants-8fa4b529.js";
+import { t as Paths } from "./paths-02d2b368.js";
+// src/middleware.ts
+const codes = new Set(config.locales.map((localeConfig) => localeConfig.code));
+/**
+* Returns true for pages outside the [locale] folder, e.g. /privacy or /api/data.
+* The 404 route and the fallback route also get locale paths, so they are not root routes.
+*/
 function isRootRoute(pattern) {
-  return !pattern.startsWith("/[locale]") && pattern !== "/404" && pattern !== FALLBACK_PATTERN;
+	return !pattern.startsWith("/[locale]") && pattern !== "/404" && pattern !== "/[...i18nFallback]";
 }
-var onRequest = defineMiddleware((context, next) => {
-  if (context.isPrerendered && !import.meta.env.DEV) return next();
-  if (context.locals.i18nRewrite) return next();
-  const path = Paths.strip(context.url.pathname);
-  if (isRootRoute(context.routePattern)) return next();
-  const locale = path.split("/")[1];
-  if (config.prefixDefaultLocale) {
-    return codes.includes(locale) ? render(context, next) : redirect(context, path);
-  }
-  if (locale === config.defaultLocale) return notFound(context);
-  return codes.includes(locale) ? render(context, next) : rewrite(context, path);
+const onRequest = defineMiddleware((context, next) => {
+	if (context.isPrerendered && !import.meta.env.DEV) return next();
+	if (context.locals.i18nRewrite) return next();
+	const path = Paths.strip(context.url.pathname);
+	if (isRootRoute(context.routePattern)) return next();
+	const locale = path.split("/")[1];
+	if (config.prefixDefaultLocale) return codes.has(locale) ? render(context, next) : redirect(context, path);
+	if (locale === config.defaultLocale) return notFound(context);
+	return codes.has(locale) ? render(context, next) : rewrite(context, path);
 });
+/**
+* Renders the page of a locale path. The fallback route has no page for the path.
+*/
 function render(context, next) {
-  return context.routePattern === FALLBACK_PATTERN ? notFound(context) : next();
+	return context.routePattern === "/[...i18nFallback]" ? notFound(context) : next();
 }
+/**
+* prefixDefaultLocale: true. Sends a path without a locale prefix to the
+* stored cookie locale or to the default locale: /about?id=12 becomes /en/about?id=12.
+*/
 function redirect(context, path) {
-  const stored = context.cookies.get("locale")?.value;
-  const locale = stored && codes.includes(stored) ? stored : config.defaultLocale;
-  return context.redirect(Paths.slash(Paths.add(`/${locale}${path}`)) + context.url.search, 302);
+	const stored = context.cookies.get("locale")?.value;
+	const locale = stored && codes.has(stored) ? stored : config.defaultLocale;
+	return context.redirect(Paths.slash(Paths.add(`/${locale}${path}`)) + context.url.search, 302);
 }
+/**
+* prefixDefaultLocale: false. Renders the default locale page for a path
+* without a locale prefix: /about?id=12 shows /en/about?id=12.
+*/
 async function rewrite(context, path) {
-  context.locals.i18nRewrite = true;
-  const target = Paths.slash(Paths.add(`/${config.defaultLocale}${path}`)) + context.url.search;
-  const response = await context.rewrite(target).catch(() => null);
-  if (!response || isEmptyNotFound(response)) return notFound(context);
-  return response;
+	context.locals.i18nRewrite = true;
+	const target = Paths.slash(Paths.add(`/${config.defaultLocale}${path}`)) + context.url.search;
+	const response = await context.rewrite(target).catch(() => null);
+	if (!response || isEmptyNotFound(response)) return notFound(context);
+	return response;
 }
+/**
+* Returns true for a 404 response without a body. Inside a rewrite, Astro 6 does not show
+* the 404 page for it. A 404 with a body stays as it is, for example a page that already
+* shows the 404 page: a second rewrite to /404 is a loop, and the page is empty.
+*/
 function isEmptyNotFound(response) {
-  return response.status === 404 && response.body === null;
+	return response.status === 404 && response.body === null;
 }
+/**
+* Renders the 404 page with a rewrite. In production, a prerendered 404 page
+* cannot be a rewrite target. Then an empty 404 makes Astro serve the 404 page.
+*/
 async function notFound(context) {
-  context.locals.i18nRewrite = true;
-  const response = await context.rewrite(Paths.add("/404")).catch(() => null);
-  if (!response || response.status >= 500) return new Response(null, { status: 404 });
-  return new Response(response.body, { status: 404, headers: response.headers });
+	context.locals.i18nRewrite = true;
+	const response = await context.rewrite(Paths.add("/404")).catch(() => null);
+	if (!response || response.status >= 500) return new Response(null, { status: 404 });
+	return new Response(response.body, {
+		status: 404,
+		headers: response.headers
+	});
 }
-export {
-  onRequest
-};
+export { onRequest };

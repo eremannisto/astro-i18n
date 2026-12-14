@@ -1,5 +1,5 @@
-import { config } from "virtual:astro-i18n/config"
 import type { APIRoute } from "astro"
+import { config } from "virtual:astro-i18n/config"
 
 import { COOKIE_AGE } from "../constants"
 import { Locale } from "../lib/locale"
@@ -15,7 +15,7 @@ import type { LocaleConfig } from "../types"
 export const prerender = false
 
 export const GET: APIRoute = ({ cookies, redirect, url }) => {
-  const supported = config.locales.map((l: LocaleConfig) => l.code)
+  const supported = config.locales.map((localeConfig: LocaleConfig) => localeConfig.code)
   const stored = cookies.get("locale")?.value
   const locale = stored && supported.includes(stored) ? stored : config.defaultLocale
 

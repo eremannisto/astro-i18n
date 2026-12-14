@@ -142,8 +142,8 @@ describe("Locale.use — without translations", () => {
       config: { ...resolvedConfig, translations: undefined },
       translations: {},
     }))
-    const { Locale: L } = await import("../../src/lib/locale")
-    const { t } = L.use(Mock.astro("/en/about"))
+    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
+    const { t } = ReloadedLocale.use(Mock.astro("/en/about"))
     expect(() => t("nav.home")).toThrow("translations are not configured")
   })
 })
@@ -190,7 +190,7 @@ describe("Locale.hreflang", () => {
 
   it("x-default always points to defaultLocale", () => {
     const result = Locale.hreflang(new URL("https://example.com/fi/about"), "https://example.com")
-    const xDefault = result.find((r) => r.hreflang === "x-default")
+    const xDefault = result.find((link) => link.hreflang === "x-default")
     expect(xDefault?.href).toBe("https://example.com/en/about")
   })
 })
@@ -205,26 +205,29 @@ describe("prefixDefaultLocale: false", () => {
   })
 
   it("Locale.url returns default locale paths without a prefix", async () => {
-    const { Locale: L } = await import("../../src/lib/locale")
-    expect(L.url("en")).toBe("/")
-    expect(L.url("en", "/about")).toBe("/about")
-    expect(L.url("en", "/fi/about")).toBe("/about")
+    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
+    expect(ReloadedLocale.url("en")).toBe("/")
+    expect(ReloadedLocale.url("en", "/about")).toBe("/about")
+    expect(ReloadedLocale.url("en", "/fi/about")).toBe("/about")
   })
 
   it("Locale.url keeps the prefix for other locales", async () => {
-    const { Locale: L } = await import("../../src/lib/locale")
-    expect(L.url("fi")).toBe("/fi/")
-    expect(L.url("fi", "/about")).toBe("/fi/about")
+    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
+    expect(ReloadedLocale.url("fi")).toBe("/fi/")
+    expect(ReloadedLocale.url("fi", "/about")).toBe("/fi/about")
   })
 
   it("Locale.use reads the default locale from a path without a prefix", async () => {
-    const { Locale: L } = await import("../../src/lib/locale")
-    expect(L.use(Mock.astro("/about")).code).toBe("en")
+    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
+    expect(ReloadedLocale.use(Mock.astro("/about")).code).toBe("en")
   })
 
   it("Locale.hreflang returns default locale URLs without a prefix", async () => {
-    const { Locale: L } = await import("../../src/lib/locale")
-    const result = L.hreflang(new URL("https://example.com/en/about"), "https://example.com")
+    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
+    const result = ReloadedLocale.hreflang(
+      new URL("https://example.com/en/about"),
+      "https://example.com"
+    )
     expect(result).toEqual([
       { href: "https://example.com/about", hreflang: "en" },
       { href: "https://example.com/fi/about", hreflang: "fi" },
@@ -243,24 +246,27 @@ describe("base", () => {
   })
 
   it("Locale.url adds the base", async () => {
-    const { Locale: L } = await import("../../src/lib/locale")
-    expect(L.url("fi")).toBe("/docs/fi/")
-    expect(L.url("fi", "/about")).toBe("/docs/fi/about")
+    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
+    expect(ReloadedLocale.url("fi")).toBe("/docs/fi/")
+    expect(ReloadedLocale.url("fi", "/about")).toBe("/docs/fi/about")
   })
 
   it("Locale.url replaces the locale of a path with the base", async () => {
-    const { Locale: L } = await import("../../src/lib/locale")
-    expect(L.url("fi", "/docs/en/about")).toBe("/docs/fi/about")
+    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
+    expect(ReloadedLocale.url("fi", "/docs/en/about")).toBe("/docs/fi/about")
   })
 
   it("Locale.fromURL reads the locale after the base", async () => {
-    const { Locale: L } = await import("../../src/lib/locale")
-    expect(L.fromURL(new URL("https://example.com/docs/fi/about"))).toBe("fi")
+    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
+    expect(ReloadedLocale.fromURL(new URL("https://example.com/docs/fi/about"))).toBe("fi")
   })
 
   it("Locale.hreflang includes the base", async () => {
-    const { Locale: L } = await import("../../src/lib/locale")
-    const result = L.hreflang(new URL("https://example.com/docs/fi/"), "https://example.com")
+    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
+    const result = ReloadedLocale.hreflang(
+      new URL("https://example.com/docs/fi/"),
+      "https://example.com"
+    )
     expect(result[0]).toEqual({ href: "https://example.com/docs/en/", hreflang: "en" })
   })
 })
@@ -288,22 +294,25 @@ describe("trailingSlash: always", () => {
   })
 
   it("Locale.url adds the slash", async () => {
-    const { Locale: L } = await import("../../src/lib/locale")
-    expect(L.url("fi", "/about")).toBe("/fi/about/")
-    expect(L.url("fi", "/about/")).toBe("/fi/about/")
-    expect(L.url("en", "/fi/about")).toBe("/about/")
-    expect(L.url("fi")).toBe("/fi/")
-    expect(L.url("en")).toBe("/")
+    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
+    expect(ReloadedLocale.url("fi", "/about")).toBe("/fi/about/")
+    expect(ReloadedLocale.url("fi", "/about/")).toBe("/fi/about/")
+    expect(ReloadedLocale.url("en", "/fi/about")).toBe("/about/")
+    expect(ReloadedLocale.url("fi")).toBe("/fi/")
+    expect(ReloadedLocale.url("en")).toBe("/")
   })
 
   it("Locale.url keeps a file without the slash", async () => {
-    const { Locale: L } = await import("../../src/lib/locale")
-    expect(L.url("fi", "/rss.xml")).toBe("/fi/rss.xml")
+    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
+    expect(ReloadedLocale.url("fi", "/rss.xml")).toBe("/fi/rss.xml")
   })
 
   it("Locale.hreflang adds the slash", async () => {
-    const { Locale: L } = await import("../../src/lib/locale")
-    const result = L.hreflang(new URL("https://example.com/about"), "https://example.com")
+    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
+    const result = ReloadedLocale.hreflang(
+      new URL("https://example.com/about"),
+      "https://example.com"
+    )
     expect(result).toEqual([
       { href: "https://example.com/about/", hreflang: "en" },
       { href: "https://example.com/fi/about/", hreflang: "fi" },
@@ -322,10 +331,10 @@ describe("trailingSlash: never", () => {
   })
 
   it("Locale.url removes the slash, also from the locale root", async () => {
-    const { Locale: L } = await import("../../src/lib/locale")
-    expect(L.url("fi", "/about/")).toBe("/fi/about")
-    expect(L.url("fi")).toBe("/fi")
-    expect(L.url("en", "/fi/")).toBe("/")
+    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
+    expect(ReloadedLocale.url("fi", "/about/")).toBe("/fi/about")
+    expect(ReloadedLocale.url("fi")).toBe("/fi")
+    expect(ReloadedLocale.url("en", "/fi/")).toBe("/")
   })
 
   it("Locale.url removes the slash after the base", async () => {
@@ -339,9 +348,9 @@ describe("trailingSlash: never", () => {
       },
       translations: Mock.translations,
     }))
-    const { Locale: L } = await import("../../src/lib/locale")
-    expect(L.url("en")).toBe("/docs")
-    expect(L.url("fi")).toBe("/docs/fi")
+    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
+    expect(ReloadedLocale.url("en")).toBe("/docs")
+    expect(ReloadedLocale.url("fi")).toBe("/docs/fi")
   })
 })
 
@@ -355,8 +364,8 @@ describe("trailingSlash: never with many slashes", () => {
   })
 
   it("Locale.url removes all slashes at the end, and keeps the root", async () => {
-    const { Locale: L } = await import("../../src/lib/locale")
-    expect(L.url("fi", "/about///")).toBe("/fi/about")
-    expect(L.url("en", "///")).toBe("/")
+    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
+    expect(ReloadedLocale.url("fi", "/about///")).toBe("/fi/about")
+    expect(ReloadedLocale.url("en", "///")).toBe("/")
   })
 })

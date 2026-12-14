@@ -1,12 +1,12 @@
-import { config } from "virtual:astro-i18n/config"
 import type { APIContext, MiddlewareNext } from "astro"
 import { defineMiddleware } from "astro/middleware"
+import { config } from "virtual:astro-i18n/config"
 
 import { FALLBACK_PATTERN } from "./constants"
 import { Paths } from "./lib/paths"
 import type { LocaleConfig } from "./types"
 
-const codes = config.locales.map((l: LocaleConfig) => l.code)
+const codes = new Set(config.locales.map((localeConfig: LocaleConfig) => localeConfig.code))
 
 /**
  * Returns true for pages outside the [locale] folder, e.g. /privacy or /api/data.
@@ -29,11 +29,11 @@ export const onRequest = defineMiddleware((context, next) => {
   const locale = path.split("/")[1]
 
   if (config.prefixDefaultLocale) {
-    return codes.includes(locale) ? render(context, next) : redirect(context, path)
+    return codes.has(locale) ? render(context, next) : redirect(context, path)
   }
 
   if (locale === config.defaultLocale) return notFound(context)
-  return codes.includes(locale) ? render(context, next) : rewrite(context, path)
+  return codes.has(locale) ? render(context, next) : rewrite(context, path)
 })
 
 /**
@@ -49,7 +49,7 @@ function render(context: APIContext, next: MiddlewareNext) {
  */
 function redirect(context: APIContext, path: string) {
   const stored = context.cookies.get("locale")?.value
-  const locale = stored && codes.includes(stored) ? stored : config.defaultLocale
+  const locale = stored && codes.has(stored) ? stored : config.defaultLocale
   return context.redirect(Paths.slash(Paths.add(`/${locale}${path}`)) + context.url.search, 302)
 }
 

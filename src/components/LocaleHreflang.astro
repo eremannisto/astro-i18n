@@ -10,4 +10,6 @@ const { url, site } = Astro.props
 const alternates = Locale.hreflang(url, site.toString())
 ---
 
-{alternates.map(({ href, hreflang }) => <link rel="alternate" href={href} hreflang={hreflang} />)}
+{alternates.map(({ href, hreflang }) => (
+  <link rel="alternate" href={href} hreflang={hreflang} />
+))}

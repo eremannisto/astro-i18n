@@ -1,7 +1,4 @@
-import { AstroIntegration } from 'astro';
-import { I as I18nConfig } from './types-BgzIC7CZ.js';
-export { L as LocaleCode, a as LocaleConfig, b as LocaleDirection, c as LocaleInstance, T as TranslationValues } from './types-BgzIC7CZ.js';
-
-declare function i18n(config: I18nConfig): AstroIntegration;
-
-export { I18nConfig, i18n as default };
+import { AstroIntegration } from "astro";
+import { a as LocaleDirection, i as LocaleConfig, n as I18nConfig, o as LocaleInstance, r as LocaleCode, s as TranslationValues } from "./types-23c7d6d0.js";
+export default function i18n(config: I18nConfig): AstroIntegration;
+export type { I18nConfig, LocaleCode, LocaleConfig, LocaleDirection, LocaleInstance, TranslationValues };

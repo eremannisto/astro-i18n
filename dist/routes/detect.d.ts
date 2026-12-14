@@ -1,5 +1,4 @@
-import { APIRoute } from 'astro';
-
+import { APIRoute } from "astro";
 /**
  * Injected at `/` when a server adapter is configured and prefixDefaultLocale is true.
  *
@@ -7,7 +6,5 @@ import { APIRoute } from 'astro';
  * — never infers locale from `Accept-Language` or other headers. Sets the cookie
  * and redirects to the appropriate `/[locale]/` URL.
  */
-declare const prerender = false;
-declare const GET: APIRoute;
-
-export { GET, prerender };
+export declare const prerender = false;
+export declare const GET: APIRoute;

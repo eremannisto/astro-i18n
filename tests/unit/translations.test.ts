@@ -47,8 +47,10 @@ function config(files: Record<string, string>) {
 
 describe("Translations.load", () => {
   it("loads one JSON file per locale", () => {
-    const data = Translations.load(config({ "en.json": '{"a":"A"}', "fi.json": '{"a":"Ä"}' }))
-    expect(data).toEqual({ en: { a: "A" }, fi: { a: "Ä" } })
+    const data = Translations.load(
+      config({ "en.json": '{"title":"A"}', "fi.json": '{"title":"Ä"}' })
+    )
+    expect(data).toEqual({ en: { title: "A" }, fi: { title: "Ä" } })
   })
 
   it("throws for a missing translation file", () => {
@@ -65,8 +67,12 @@ describe("Translations.load", () => {
 describe("Translations.validate", () => {
   it("warns about keys missing in other locales", () => {
     const logger = { warn: vi.fn() }
-    Translations.validate({ en: { a: "A", b: "B" }, fi: { a: "Ä" } }, "en", logger as any)
-    expect(logger.warn).toHaveBeenCalledWith('Missing translation key "b" in fi.json')
+    Translations.validate(
+      { en: { title: "A", description: "B" }, fi: { title: "Ä" } },
+      "en",
+      logger as any
+    )
+    expect(logger.warn).toHaveBeenCalledWith('Missing translation key "description" in fi.json')
     expect(logger.warn).toHaveBeenCalledTimes(1)
   })
 })

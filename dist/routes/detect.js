@@ -1,26 +1,24 @@
-import {
-  Locale
-} from "../chunk-WHGHTOS6.js";
-import "../chunk-HZWZ5KVJ.js";
-import {
-  COOKIE_AGE
-} from "../chunk-M3HKFVOR.js";
-
-// src/routes/detect.ts
 import { config } from "virtual:astro-i18n/config";
-var prerender = false;
-var GET = ({ cookies, redirect, url }) => {
-  const supported = config.locales.map((l) => l.code);
-  const stored = cookies.get("locale")?.value;
-  const locale = stored && supported.includes(stored) ? stored : config.defaultLocale;
-  cookies.set("locale", locale, {
-    path: "/",
-    maxAge: COOKIE_AGE,
-    sameSite: "lax"
-  });
-  return redirect(Locale.url(locale) + url.search, 302);
+import { t as COOKIE_AGE } from "../constants-8fa4b529.js";
+import { Locale } from "../runtime.js";
+// src/routes/detect.ts
+/**
+* Injected at `/` when a server adapter is configured and prefixDefaultLocale is true.
+*
+* Reads the locale cookie for a stored preference, falls back to `defaultLocale`
+* — never infers locale from `Accept-Language` or other headers. Sets the cookie
+* and redirects to the appropriate `/[locale]/` URL.
+*/
+const prerender = false;
+const GET = ({ cookies, redirect, url }) => {
+	const supported = config.locales.map((localeConfig) => localeConfig.code);
+	const stored = cookies.get("locale")?.value;
+	const locale = stored && supported.includes(stored) ? stored : config.defaultLocale;
+	cookies.set("locale", locale, {
+		path: "/",
+		maxAge: COOKIE_AGE,
+		sameSite: "lax"
+	});
+	return redirect(Locale.url(locale) + url.search, 302);
 };
-export {
-  GET,
-  prerender
-};
+export { GET, prerender };

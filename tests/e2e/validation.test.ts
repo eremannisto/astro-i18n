@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process"
 import { readFileSync } from "node:fs"
-import { resolve } from "node:path"
+import path from "node:path"
 import { expect, test } from "@playwright/test"
 
 function fixture(name: string) {
-  return resolve("tests/e2e/fixtures/validation", name)
+  return path.resolve("tests/e2e/fixtures/validation", name)
 }
 
 /**
@@ -84,7 +84,7 @@ test.describe("warnings and messages", () => {
   test("index.astro with a default locale prefix", async () => {
     const output = await runAstro(fixture("custom-index"), "build")
     expect(output).toContain("replaces the locale detection")
-    const index = readFileSync(resolve(fixture("custom-index"), "dist/index.html"), "utf8")
+    const index = readFileSync(path.resolve(fixture("custom-index"), "dist/index.html"), "utf8")
     expect(index).toContain("<h1>Index</h1>")
   })
 })

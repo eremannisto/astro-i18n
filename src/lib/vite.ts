@@ -34,14 +34,14 @@ export function createVitePlugin(
     // Vite hook — intercepts import resolution. Maps the virtual specifier
     // to the \0-prefixed internal ID so Vite knows this plugin owns it.
     resolveId(id: string) {
-      if (id === VIRTUAL_ID) return RESOLVED_ID
+      return id === VIRTUAL_ID ? RESOLVED_ID : undefined
     },
 
     // Vite hook — generates the module source for the resolved ID.
     // Serialises the current config and translations as a JS module.
     // The browser gets the locale config only: t() runs on the server.
     load(id: string, options?: { ssr?: boolean }) {
-      if (id !== RESOLVED_ID) return
+      if (id !== RESOLVED_ID) return undefined
       if (!options?.ssr) {
         const { translations: _, ...config } = getConfig()
         return `

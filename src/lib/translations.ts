@@ -16,8 +16,9 @@ export const Translations = {
       if (!fs.existsSync(filePath)) throw new Error(`${NAME} Missing translation file: ${filePath}`)
       try {
         data[locale.code] = JSON.parse(fs.readFileSync(filePath, "utf-8"))
-      } catch (e) {
-        throw new Error(`${NAME} Invalid JSON in ${filePath}: ${(e as Error).message}`)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        throw new Error(`${NAME} Invalid JSON in ${filePath}: ${message}`, { cause: error })
       }
     }
     return data

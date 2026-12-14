@@ -36,7 +36,7 @@ function getLocale(): LocaleConfig[]
 function getLocale(code: LocaleCode): LocaleConfig
 function getLocale(code?: LocaleCode): LocaleConfig | LocaleConfig[] {
   if (code) {
-    const found = config.locales.find((l: LocaleConfig) => l.code === code)
+    const found = config.locales.find((localeConfig: LocaleConfig) => localeConfig.code === code)
     if (!found) throw new Error(`${NAME} Locale "${code}" not found.`)
     return found
   }
@@ -90,7 +90,7 @@ export const Locale = {
    * Returns an array of all supported locale codes.
    */
   get supported(): LocaleCode[] {
-    return config.locales.map((l: LocaleConfig) => l.code)
+    return config.locales.map((localeConfig: LocaleConfig) => localeConfig.code)
   },
 
   /**
@@ -106,7 +106,7 @@ export const Locale = {
    */
   fromURL(url: URL): LocaleCode {
     const first = Paths.strip(url.pathname).split("/")[1]
-    const codes = config.locales.map((l: LocaleConfig) => l.code)
+    const codes = config.locales.map((localeConfig: LocaleConfig) => localeConfig.code)
     return codes.includes(first) ? first : config.defaultLocale
   },
 
@@ -117,7 +117,7 @@ export const Locale = {
    * The slash at the end follows the Astro trailingSlash option.
    */
   url(locale: LocaleCode, path = "/"): string {
-    const codes = config.locales.map((l: LocaleConfig) => l.code)
+    const codes = config.locales.map((localeConfig: LocaleConfig) => localeConfig.code)
     const clean = Paths.strip(path.startsWith("/") ? path : `/${path}`)
     const segments = clean.split("/")
     const stripped = codes.includes(segments[1]) ? `/${segments.slice(2).join("/")}` : clean
@@ -175,9 +175,9 @@ export const Locale = {
   hreflang(url: URL, site: string | URL): { href: string; hreflang: string }[] {
     const base = typeof site === "string" ? site : site.href
     return [
-      ...config.locales.map((l: LocaleConfig) => ({
-        href: new URL(Locale.url(l.code, url.pathname), base).href,
-        hreflang: l.code,
+      ...config.locales.map((localeConfig: LocaleConfig) => ({
+        href: new URL(Locale.url(localeConfig.code, url.pathname), base).href,
+        hreflang: localeConfig.code,
       })),
       {
         href: new URL(Locale.url(config.defaultLocale, url.pathname), base).href,
