@@ -1,5 +1,4 @@
 /// <reference types="astro/client" />
-/// <reference path="./src/types.ts" />
 
 declare module "virtual:astro-i18n/config" {
   import type { ResolvedI18nConfig } from "./src/types"

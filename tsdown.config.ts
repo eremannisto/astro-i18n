@@ -1,4 +1,4 @@
-import { defineConfig } from "tsup"
+import { defineConfig } from "tsdown"
 
 export default defineConfig({
   entry: {
@@ -8,7 +8,11 @@ export default defineConfig({
     "routes/detect": "src/routes/detect.ts",
   },
   format: ["esm"],
+  target: "esnext",
+  fixedExtension: false,
   dts: true,
   clean: true,
-  external: ["astro", "astro/middleware", "vite", "virtual:astro-i18n/config"],
+  deps: {
+    neverBundle: ["astro", "astro/middleware", "vite", "virtual:astro-i18n/config"],
+  },
 })

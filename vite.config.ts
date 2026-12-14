@@ -1,0 +1,71 @@
+import { defineConfig } from "vite-plus"
+
+export default defineConfig({
+  fmt: {
+    semi: false,
+    printWidth: 100,
+    trailingComma: "es5",
+    sortImports: { newlinesBetween: false, partitionByNewline: true },
+    astro: true,
+    sortPackageJson: false,
+    ignorePatterns: [
+      "dist",
+      ".github",
+      "**/*.md",
+      "pnpm-lock.yaml",
+      "tests/e2e/fixtures/validation/invalid-json/src/translations",
+    ],
+  },
+  lint: {
+    ignorePatterns: ["dist"],
+    plugins: ["eslint", "typescript", "unicorn", "oxc", "import", "promise", "jsdoc"],
+    categories: {
+      correctness: "error",
+      suspicious: "error",
+      perf: "error",
+    },
+    rules: {
+      "id-length": ["error", { min: 2, exceptions: ["_", "x", "y", "t"] }],
+      "id-denylist": [
+        "error",
+        "arr",
+        "btn",
+        "cb",
+        "ctx",
+        "curr",
+        "e",
+        "el",
+        "elem",
+        "err",
+        "ev",
+        "evt",
+        "idx",
+        "len",
+        "msg",
+        "num",
+        "obj",
+        "opts",
+        "prev",
+        "str",
+        "tmp",
+        "val",
+      ],
+      "import/no-unassigned-import": ["error", { allow: ["**/*.css"] }],
+      "oxc/no-map-spread": "off",
+      "unicorn/no-array-reverse": "off",
+    },
+    overrides: [
+      {
+        files: ["tests/**"],
+        rules: {
+          "no-await-in-loop": "off",
+          "typescript/no-unsafe-type-assertion": "off",
+        },
+      },
+    ],
+    options: {
+      typeAware: true,
+      typeCheck: true,
+    },
+  },
+})
