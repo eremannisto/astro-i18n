@@ -1,21 +1,26 @@
 ---
 name: Bug report
-about: Something isn't working
+about: Report a problem in the package
 ---
 
-## Component
-Which component is affected?
+## Part of the package
 
-## Expected behavior
-What should happen?
+Which part has the problem, for example the middleware, `Locale` or a component?
 
-## Actual behavior
-What happens instead?
+## Expected result
 
-## Reproduction
-Minimal example to reproduce the issue.
+What must occur?
+
+## Actual result
+
+What occurs?
+
+## Steps to reproduce
+
+Give a minimal example that shows the problem.
 
 ## Environment
-- Package version: `xxx`
-- Astro version: `xxx`
-- Node version: `xxx`
+
+- Package version:
+- Astro version:
+- Node version:
