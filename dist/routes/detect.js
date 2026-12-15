@@ -1,24 +1,23 @@
 import { config } from "virtual:astro-i18n/config";
-import { t as COOKIE_AGE } from "../constants-8fa4b529.js";
+import { n as COOKIE_AGE } from "../paths-4e00b000.js";
+import { t as Detection } from "../detection-aee08d30.js";
 import { Locale } from "../runtime.js";
 // src/routes/detect.ts
-/**
-* Injected at `/` when a server adapter is configured and prefixDefaultLocale is true.
-*
-* Reads the locale cookie for a stored preference, falls back to `defaultLocale`
-* — never infers locale from `Accept-Language` or other headers. Sets the cookie
-* and redirects to the appropriate `/[locale]/` URL.
-*/
 const prerender = false;
-const GET = ({ cookies, redirect, url }) => {
-	const supported = config.locales.map((localeConfig) => localeConfig.code);
-	const stored = cookies.get("locale")?.value;
-	const locale = stored && supported.includes(stored) ? stored : config.defaultLocale;
-	cookies.set("locale", locale, {
+/**
+* The root route when the site has a server adapter and prefixDefaultLocale is true.
+* Sends the browser to the detected locale, or to the default locale.
+*
+* With header detection, the cookie stores only a stored or a detected locale. The default
+* locale is not stored, so a later visit with other browser languages gets a new detection.
+*/
+const GET = ({ cookies, redirect, request, url }) => {
+	const { code, source } = Detection.locale(cookies, request);
+	if (config.detection.includes("cookie") && (source !== "default" || !config.detection.includes("header"))) cookies.set(config.cookieName, code, {
 		path: "/",
 		maxAge: COOKIE_AGE,
 		sameSite: "lax"
 	});
-	return redirect(Locale.url(locale) + url.search, 302);
+	return Detection.redirect(redirect(Locale.url(code) + url.search, 302));
 };
 export { GET, prerender };

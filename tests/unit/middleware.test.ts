@@ -1,4 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+import type { ResolvedI18nConfig } from "../../src/types"
+import { Virtual } from "../lib/unit"
 
 type Options = {
   routePattern?: string
@@ -6,31 +9,33 @@ type Options = {
   isPrerendered?: boolean
   rewritten?: boolean
   rewrite?: (path: string) => Promise<Response>
+  acceptLanguage?: string
 }
 
 const next = () => Promise.resolve(new Response("next"))
 
-async function load(prefixDefaultLocale: boolean, base = "", trailingSlash = "ignore") {
-  vi.resetModules()
-  vi.doMock("virtual:astro-i18n/config", () => ({
-    config: {
-      locales: [
-        { code: "en", name: "English", endonym: "English" },
-        { code: "fi", name: "Finnish", endonym: "Suomi" },
-      ],
-      defaultLocale: "en",
-      prefixDefaultLocale,
-      base,
-      trailingSlash,
-      translations: undefined,
-    },
-    translations: {},
-  }))
-  const { onRequest } = await import("../../src/middleware")
+/**
+ * Loads the middleware and returns a function that sends a request through it.
+ */
+async function load(
+  prefixDefaultLocale: boolean,
+  base = "",
+  trailingSlash: ResolvedI18nConfig["trailingSlash"] = "ignore",
+  detection: ResolvedI18nConfig["detection"] = ["cookie"]
+) {
+  const onRequest = await Virtual.middleware({
+    prefixDefaultLocale,
+    base,
+    trailingSlash,
+    detection,
+  })
 
   return async (pathname: string, options: Options = {}) => {
     const context = {
       url: new URL(`https://example.com${pathname}`),
+      request: new Request(`https://example.com${pathname}`, {
+        headers: options.acceptLanguage ? { "accept-language": options.acceptLanguage } : {},
+      }),
       routePattern: options.routePattern ?? "/[locale]",
       isPrerendered: options.isPrerendered ?? false,
       locals: { i18nRewrite: options.rewritten },
@@ -42,14 +47,10 @@ async function load(prefixDefaultLocale: boolean, base = "", trailingSlash = "ig
         new Response(null, { status, headers: { location: url } }),
       rewrite: options.rewrite ?? ((path: string) => Promise.resolve(new Response(path))),
     }
-    const response = (await onRequest(context as any, next)) as Response
+    const response = (await onRequest(context as never, next)) as Response
     return { response, body: await response.text() }
   }
 }
-
-afterEach(() => {
-  vi.unstubAllEnvs()
-})
 
 describe("both modes", () => {
   it("passes through prerendered pages in production", async () => {
@@ -63,14 +64,15 @@ describe("both modes", () => {
     expect((await run("/privacy", { routePattern: "/privacy" })).body).toBe("next")
   })
 
-  it("renders the 404 page for a locale path that only the fallback route matches", async () => {
-    for (const prefixDefaultLocale of [true, false]) {
+  it.each([true, false])(
+    "renders the 404 page for a locale path that only the fallback route matches, prefixDefaultLocale: %s",
+    async (prefixDefaultLocale) => {
       const run = await load(prefixDefaultLocale)
       const { response, body } = await run("/fi/banana", { routePattern: "/[...i18nFallback]" })
       expect(response.status).toBe(404)
       expect(body).toBe("/404")
     }
-  })
+  )
 })
 
 describe("prefixDefaultLocale: true", () => {
@@ -90,7 +92,35 @@ describe("prefixDefaultLocale: true", () => {
   it("redirects an unprefixed path to the cookie locale", async () => {
     const run = await load(true)
     const { response } = await run("/about", { cookie: "fi" })
+    expect(response.status).toBe(302)
     expect(response.headers.get("location")).toBe("/fi/about")
+  })
+
+  it("tells caches not to store or share the redirect", async () => {
+    const run = await load(true)
+    const { response } = await run("/about")
+    expect(response.headers.get("vary")).toBe("Cookie")
+    expect(response.headers.get("cache-control")).toBe("private, no-store")
+  })
+
+  it.each([
+    [undefined, "fi-FI,en;q=0.5", "/fi/about"],
+    ["en", "fi-FI", "/en/about"],
+    [undefined, "de", "/en/about"],
+  ])(
+    "with header detection, redirects with the cookie %s and the header %s to %s",
+    async (cookie, acceptLanguage, location) => {
+      const run = await load(true, "", "ignore", ["cookie", "header"])
+      const { response } = await run("/about", { cookie, acceptLanguage })
+      expect(response.headers.get("location")).toBe(location)
+      expect(response.headers.get("vary")).toBe("Cookie, Accept-Language")
+    }
+  )
+
+  it("keeps the query when it redirects", async () => {
+    const run = await load(true)
+    const { response } = await run("/about?id=12")
+    expect(response.headers.get("location")).toBe("/en/about?id=12")
   })
 
   it("redirects to defaultLocale when the cookie has an unknown locale", async () => {
@@ -106,6 +136,11 @@ describe("prefixDefaultLocale: false", () => {
     const { response, body } = await run("/about")
     expect(response.status).toBe(200)
     expect(body).toBe("/en/about")
+  })
+
+  it("keeps the query when it rewrites", async () => {
+    const run = await load(false)
+    expect((await run("/about?id=12")).body).toBe("/en/about?id=12")
   })
 
   it("rewrites / to the default locale home page", async () => {

@@ -4,6 +4,7 @@ export default defineConfig({
   entry: {
     index: "src/index.ts",
     runtime: "src/lib/locale.ts",
+    client: "src/lib/client.ts",
     middleware: "src/middleware.ts",
     "routes/detect": "src/routes/detect.ts",
   },
@@ -12,6 +13,12 @@ export default defineConfig({
   fixedExtension: false,
   dts: true,
   clean: true,
+  publint: true,
+  attw: {
+    profile: "esm-only",
+    // attw cannot resolve .astro files: the fallback route and the components
+    ignoreRules: ["no-resolution", "internal-resolution-error"],
+  },
   deps: {
     neverBundle: ["astro", "astro/middleware", "vite", "virtual:astro-i18n/config"],
   },

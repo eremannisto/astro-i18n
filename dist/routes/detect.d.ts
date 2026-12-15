@@ -1,10 +1,10 @@
 import { APIRoute } from "astro";
-/**
- * Injected at `/` when a server adapter is configured and prefixDefaultLocale is true.
- *
- * Reads the locale cookie for a stored preference, falls back to `defaultLocale`
- * — never infers locale from `Accept-Language` or other headers. Sets the cookie
- * and redirects to the appropriate `/[locale]/` URL.
- */
 export declare const prerender = false;
+/**
+ * The root route when the site has a server adapter and prefixDefaultLocale is true.
+ * Sends the browser to the detected locale, or to the default locale.
+ *
+ * With header detection, the cookie stores only a stored or a detected locale. The default
+ * locale is not stored, so a later visit with other browser languages gets a new detection.
+ */
 export declare const GET: APIRoute;

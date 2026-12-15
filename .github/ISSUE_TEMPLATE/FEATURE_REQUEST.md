@@ -4,10 +4,13 @@ about: Suggest an improvement
 ---
 
 ## Problem
-What problem does this solve?
 
-## Proposed solution
-What would you like to see added or changed?
+Which problem does the feature solve?
 
-## Alternatives considered
-Any other approaches you've thought about?
+## Solution
+
+What do you want to add or change?
+
+## Alternatives
+
+Which other solutions did you examine?

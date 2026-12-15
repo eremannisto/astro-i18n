@@ -1,0 +1,7 @@
+{
+  "nav.home": "Etusivu",
+  "nav.about": "Tietoa",
+  "footer.copyright": "Kaikki oikeudet pidätetään",
+  "items.one": "{{count}} kohde",
+  "items.other": "{{count}} kohdetta"
+}

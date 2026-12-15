@@ -1,53 +1,62 @@
 import { config, translations } from "virtual:astro-i18n/config";
-import { r as NAME, t as COOKIE_AGE } from "./constants-8fa4b529.js";
-import { t as Paths } from "./paths-02d2b368.js";
+import { i as NAME } from "./paths-4e00b000.js";
+import { Locale as Locale$1 } from "./client.js";
+import { n as Plurals, r as Language, t as Hreflang } from "./hreflang-fb05a79e.js";
 // src/lib/locale.ts
 /**
-* Sets a cookie using the Cookie Store API if available, otherwise falls back to document.cookie.
+* Returns the text of a key. Without the key, a `count` value selects a plural form:
+* "items.one" or "items.other" for the key "items", with the rules of `Intl.PluralRules`.
+* A missing form uses the "other" form. The result is undefined for a missing key.
 */
-function setCookie(name, value) {
-	if ("cookieStore" in window) {
-		window.cookieStore.set({
-			name,
-			value,
-			path: "/",
-			sameSite: "lax",
-			expires: Date.now() + COOKIE_AGE * 1e3
-		});
-		return;
-	}
-	document.cookie = `${name}=${value}; path=/; SameSite=Lax; Max-Age=${COOKIE_AGE}`;
-}
-function getLocale(code) {
-	if (code) {
-		const found = config.locales.find((localeConfig) => localeConfig.code === code);
-		if (!found) throw new Error(`${NAME} Locale "${code}" not found.`);
-		return found;
-	}
-	return config.locales;
+function lookup(record, key, values, plurals) {
+	if (Object.hasOwn(record, key)) return record[key];
+	const { count } = values;
+	if (typeof count !== "number" || !Object.hasOwn(record, `${key}.other`)) return void 0;
+	const form = `${key}.${plurals.select(count)}`;
+	return Object.hasOwn(record, form) ? record[form] : record[`${key}.other`];
 }
 /**
-* Returns a translation lookup function for the given locale.
-* A missing key logs an error and returns the key name.
-* Throws at call time if translations are not configured.
+* Returns the error message for a key that t() did not find. When the file has plural
+* forms of the key, the message tells what is wrong with the plural.
 */
-function buildTranslator(code) {
+function missingMessage(record, key, values, file) {
+	const forms = Plurals.formsOf(record, key);
+	if (forms.length === 0) return `Missing translation key "${key}" in ${file}`;
+	if (!forms.includes("other")) return `The plural "${key}" has no "${key}.other" form in ${file}. Each plural needs it, also when the file has "${key}.${forms[0]}".`;
+	return `t("${key}") needs a count that is a number to select a plural form, for example t("${key}", { count: 3 }).`;
+}
+/**
+* Returns the t() function of a locale. For a missing key, t() logs an error and
+* returns the key name. Without a translations path, t() throws when it runs.
+*/
+function buildTranslator(code, language) {
 	if (!config.translations) return (key) => {
 		throw new Error(`${NAME} t("${key}") was called but translations are not configured. Add a translations path to your i18n config to enable translations. In the browser, t() is not available: pass the translated text as a prop.`);
 	};
 	const record = translations[code];
 	if (!record) throw new Error(`${NAME} No translations found for locale "${code}".`);
+	const plurals = new Intl.PluralRules(language);
 	return (key, values = {}) => {
-		if (!Object.hasOwn(record, key)) {
-			console.error(`${NAME} Missing translation key "${key}" in ${code}.json`);
+		const text = lookup(record, key, values, plurals);
+		if (text === void 0) {
+			console.error(`${NAME} ${missingMessage(record, key, values, `${code}.json`)}`);
 			return key;
 		}
-		return interpolate(record[key], values, key);
+		return interpolate(text, values, key);
 	};
 }
 /**
-* Replaces {{name}} placeholders with values.
-* A placeholder without a value logs an error and stays in the text.
+* Returns the formatters of a language.
+*/
+function buildFormat(language) {
+	return {
+		number: (value, options) => new Intl.NumberFormat(language, options).format(value),
+		date: (value, options) => new Intl.DateTimeFormat(language, options).format(value)
+	};
+}
+/**
+* Replaces the {{name}} placeholders with values.
+* A placeholder without a value stays in the text, and an error goes to the console.
 */
 function interpolate(text, values, key) {
 	return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (placeholder, name) => {
@@ -57,95 +66,78 @@ function interpolate(text, values, key) {
 	});
 }
 /**
-* Locale utilities for managing i18n locale detection, URL generation, and switching.
-* Works with the virtual module configuration injected at build time.
+* Reads the locale of a URL, makes locale URLs, switches the locale, and gives the
+* locale of a request with its translations. The configuration comes from the
+* virtual module of the integration. For browser scripts, use the smaller
+* `@mannisto/astro-i18n/client`.
 */
 const Locale = {
 	/**
-	* Returns an array of all supported locale codes.
+	* The codes of all locales, in the order of the configuration.
 	*/
 	get supported() {
-		return config.locales.map((localeConfig) => localeConfig.code);
+		return Locale$1.supported;
 	},
 	/**
-	* Returns the default locale code from the configuration.
+	* The code of the default locale.
 	*/
 	get defaultLocale() {
-		return config.defaultLocale;
+		return Locale$1.defaultLocale;
 	},
 	/**
-	* Extracts the locale code from a URL pathname.
-	* Falls back to the default locale if no valid locale prefix is found.
+	* Returns the locale code of a URL. A URL without a known locale prefix
+	* gets the default locale.
 	*/
 	fromURL(url) {
-		const first = Paths.strip(url.pathname).split("/")[1];
-		return config.locales.map((localeConfig) => localeConfig.code).includes(first) ? first : config.defaultLocale;
+		return Locale$1.fromURL(url);
 	},
 	/**
-	* Generates the URL path of a page in the specified locale, with the Astro base.
-	* Strips any existing base and locale prefix and prepends the specified locale.
-	* The default locale has no prefix when prefixDefaultLocale is false.
-	* The slash at the end follows the Astro trailingSlash option.
+	* Returns the path of a page in a locale, with the Astro base. The path can have
+	* a base and a locale prefix: the function replaces them. The default locale has
+	* no prefix when prefixDefaultLocale is false. The slash at the end follows
+	* the Astro trailingSlash option.
 	*/
 	url(locale, path = "/") {
-		const codes = config.locales.map((localeConfig) => localeConfig.code);
-		const clean = Paths.strip(path.startsWith("/") ? path : `/${path}`);
-		const segments = clean.split("/");
-		const stripped = codes.includes(segments[1]) ? `/${segments.slice(2).join("/")}` : clean;
-		if (locale === config.defaultLocale && !config.prefixDefaultLocale) return Paths.slash(Paths.add(stripped));
-		return Paths.slash(Paths.add(stripped === "/" ? `/${locale}/` : `/${locale}${stripped}`));
+		return Locale$1.url(locale, path);
 	},
 	/**
-	* Switches the current locale and navigates to the new locale URL.
-	* Sets a cookie to persist the preference and redirects the browser.
-	* Only available in browser context.
+	* Stores the locale in the locale cookie and opens the page in that locale.
+	* Without a path, the function uses the current page. It works only in the browser.
 	*/
 	switch(locale, path) {
-		if (typeof window === "undefined") {
-			console.warn(`${NAME} Locale.switch() can only be called in the browser.`);
-			return;
-		}
-		if (!Locale.supported.includes(locale)) {
-			console.error(`${NAME} Locale.switch() got an unknown locale "${locale}".`);
-			return;
-		}
-		setCookie("locale", locale);
-		window.location.assign(Locale.url(locale, path ?? window.location.pathname));
+		Locale$1.switch(locale, path);
 	},
 	/**
-	* Returns locale configuration by code, or all locales if no code is provided.
-	* Throws if the specified locale code is not found.
+	* Returns the configuration of one locale, or of all locales without a code.
+	* Throws for an unknown code.
 	*/
-	get: getLocale,
+	get: Locale$1.get,
 	/**
-	* Accepts the full Astro context and returns a request-scoped instance.
-	* All instance members are bound at creation time and safe to destructure.
+	* Returns the locale of the current request, with its t() function and its formatters.
+	* The members do not use `this`, so you can destructure them.
 	*/
 	use(astro) {
 		const code = Locale.fromURL(astro.url);
-		const localeConfig = getLocale(code);
+		const localeConfig = Locale.get(code);
+		const hreflang = localeConfig.hreflang ?? code;
 		return {
 			code,
 			name: localeConfig.name,
 			endonym: localeConfig.endonym,
 			phrase: localeConfig.phrase,
 			direction: localeConfig.direction ?? "ltr",
-			t: buildTranslator(code)
+			hreflang,
+			t: buildTranslator(code, Language.forIntl(hreflang)),
+			format: buildFormat(Language.forIntl(hreflang))
 		};
 	},
 	/**
-	* Generates hreflang link objects for all supported locales, plus an x-default entry.
-	* Useful for rendering <link rel="alternate"> tags for SEO.
+	* Returns the data of the hreflang links of a page: one link for each locale,
+	* and an x-default link to the default locale. With `locales`, only these locales
+	* get a link, for a page that does not exist in all locales.
 	*/
-	hreflang(url, site) {
-		const base = typeof site === "string" ? site : site.href;
-		return [...config.locales.map((localeConfig) => ({
-			href: new URL(Locale.url(localeConfig.code, url.pathname), base).href,
-			hreflang: localeConfig.code
-		})), {
-			href: new URL(Locale.url(config.defaultLocale, url.pathname), base).href,
-			hreflang: "x-default"
-		}];
+	hreflang(url, site, locales) {
+		return Hreflang.links(config, url.pathname, site.toString(), locales);
 	}
 };
 export { Locale };

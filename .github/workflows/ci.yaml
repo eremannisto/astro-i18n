@@ -9,51 +9,117 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The jobs do not wait for each other. Only the build and e2e jobs depend on the Astro version,
+# so only these jobs run on the newest Astro 7 and on the lowest version of the peer range.
 jobs:
-  check:
-    name: Lint & Format
+  lint:
+    name: Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install
+      - run: pnpm install --frozen-lockfile
+      # Format, lint rules and types
       - run: pnpm lint
+      # publint and attw run in the build
+      - run: pnpm build
+      - name: Check that dist matches the build
+        run: git diff --exit-code dist
+      - if: always()
+        run: echo "Lint took $(( $(date +%s) - JOB_START )) s" >> "$GITHUB_STEP_SUMMARY"
 
-  test-unit:
-    name: Unit Tests
-    needs: check
+  unit:
+    name: Unit and types
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install
-      - run: pnpm test:unit
+      - run: pnpm install --frozen-lockfile
+      # The unit tests with the coverage thresholds
+      - run: pnpm test:coverage
+      - run: pnpm test:types
+      - if: always()
+        run: echo "Unit and types took $(( $(date +%s) - JOB_START )) s" >> "$GITHUB_STEP_SUMMARY"
 
-  test-e2e:
-    name: E2E Tests (Astro ${{ matrix.astro }})
-    needs: check
+  build:
+    name: Build (Astro ${{ matrix.astro }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        astro: [6, 7]
+        astro: ["7", "6.4.6"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install
-      - if: matrix.astro == 6
-        run: pnpm -r update astro@^6.4.8 @astrojs/node@^10.1.4
-      - run: pnpm exec playwright install --with-deps
+      - run: pnpm install --frozen-lockfile
+      - if: matrix.astro != '7'
+        run: pnpm -r update astro@${{ matrix.astro }} @astrojs/node@10.1.4
+      - run: pnpm test:build
+      - if: always()
+        run: echo "Build (Astro ${{ matrix.astro }}) took $(( $(date +%s) - JOB_START )) s" >> "$GITHUB_STEP_SUMMARY"
+
+  e2e:
+    name: E2E (Astro ${{ matrix.astro }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        astro: ["7", "6.4.6"]
+    steps:
+      - run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - if: matrix.astro != '7'
+        run: pnpm -r update astro@${{ matrix.astro }} @astrojs/node@10.1.4
+      - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-astro-${{ matrix.astro }}
+          path: |
+            playwright-report/
+            tests/e2e/results/
+          retention-days: 7
+      - if: always()
+        run: echo "E2E (Astro ${{ matrix.astro }}) took $(( $(date +%s) - JOB_START )) s" >> "$GITHUB_STEP_SUMMARY"
+
+  package:
+    name: Package
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:package
+      - if: always()
+        run: echo "Package took $(( $(date +%s) - JOB_START )) s" >> "$GITHUB_STEP_SUMMARY"

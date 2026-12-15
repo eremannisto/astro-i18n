@@ -1,47 +1,68 @@
 import fs from "node:fs"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
 import type { AstroIntegration, AstroIntegrationLogger } from "astro"
 
 import { FALLBACK_PATTERN, NAME } from "./constants"
 import { Config } from "./lib/config"
+import { Declarations } from "./lib/declarations"
 import { Output } from "./lib/output"
+import { useSitemapConfig } from "./lib/sitemap"
 import { Translations } from "./lib/translations"
 import { createVitePlugin, RESOLVED_ID } from "./lib/vite"
 import type { I18nConfig, ResolvedI18nConfig } from "./types"
 
+export { Sitemap, type SitemapItem } from "./lib/sitemap"
+
 export type {
+  DetectionMethod,
   I18nConfig,
   LocaleCode,
   LocaleConfig,
   LocaleDirection,
+  LocaleFormat,
   LocaleInstance,
+  TranslationKey,
   TranslationValues,
 } from "./types"
 
 /**
- * Watches the translations directory for JSON file changes during dev.
- * On change, reloads translations and triggers a full HMR reload.
- * No-ops if translations are not configured.
+ * The files in the pages folder that Astro serves at /: pages and endpoints.
+ */
+const ROOT_PAGES = ["index.astro", "index.md", "index.mdx", "index.html", "index.ts", "index.js"]
+
+/**
+ * Returns the path of the root page relative to the project root, for example
+ * "src/pages/index.astro", or undefined when the site has no root page.
+ */
+function findRootPage(root: URL, srcDir: URL): string | undefined {
+  const page = ROOT_PAGES.map((file) => new URL(`pages/${file}`, srcDir)).find((url) =>
+    fs.existsSync(url)
+  )
+  return page && path.relative(fileURLToPath(root), fileURLToPath(page))
+}
+
+/**
+ * Reloads the translations in dev when a JSON file in the translations folder
+ * changes, or when a file is added or removed.
+ * Invalid data keeps the last valid translations and logs an error.
  */
 function watchTranslations(
   server: Parameters<NonNullable<AstroIntegration["hooks"]["astro:server:setup"]>>[0]["server"],
   resolved: ResolvedI18nConfig,
+  directory: string,
   logger: AstroIntegrationLogger,
   onReload: (data: Record<string, Record<string, string>>) => void
 ): void {
-  if (!resolved.translations) return
-
-  const directory = path.resolve(resolved.translations)
-
   server.watcher.add(directory)
   server.watcher.setMaxListeners(server.watcher.getMaxListeners() + 1)
 
-  server.watcher.on("change", (file) => {
-    if (!file.includes(directory) || !file.endsWith(".json")) return
+  const reload = (file: string) => {
+    if (path.dirname(file) !== directory || !file.endsWith(".json")) return
 
     try {
-      const data = Translations.load(resolved)
-      Translations.validate(data, resolved.defaultLocale, logger)
+      const data = Translations.load(directory, resolved.locales)
+      Translations.validate(data, resolved.locales, resolved.defaultLocale, logger)
       onReload(data)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -49,28 +70,32 @@ function watchTranslations(
       return
     }
 
-    // Invalidate the virtual module so the next import gets fresh data
     const module = server.moduleGraph.getModuleById(RESOLVED_ID)
     if (!module) return
     server.moduleGraph.invalidateModule(module)
     server.ws.send({ type: "full-reload" })
-  })
+  }
+
+  server.watcher.on("add", reload)
+  server.watcher.on("change", reload)
+  server.watcher.on("unlink", reload)
 }
 
+/**
+ * The Astro integration. It adds the locale routes, the middleware and the
+ * `virtual:astro-i18n/config` module, and moves the build output of the default locale.
+ */
 export default function i18n(config: I18nConfig): AstroIntegration {
   let resolved: ResolvedI18nConfig
   let translationData: Record<string, Record<string, string>> = {}
+  let translationsDirectory: string | undefined
   let hasAdapter = false
-  let detectRoot = false
   let clientDir: URL
+  let site: string | undefined
 
   return {
     name: NAME,
     hooks: {
-      /**
-       * Runs at config setup time. Validates and resolves the config, then
-       * registers the Vite plugin, the routes, and the middleware.
-       */
       "astro:config:setup": ({
         config: astroConfig,
         command,
@@ -87,22 +112,42 @@ export default function i18n(config: I18nConfig): AstroIntegration {
         }
 
         Config.validate(config)
+        for (const warning of Config.warnings(config)) logger.warn(warning)
         resolved = Config.resolve(config, astroConfig.base, astroConfig.trailingSlash)
         hasAdapter = Boolean(astroConfig.adapter)
+        useSitemapConfig(resolved)
+        if (resolved.translations) {
+          const legacy = Translations.legacyDirectory(resolved.translations, astroConfig.root)
+          if (legacy) {
+            logger.warn(
+              `The translations path "${resolved.translations}" now starts at the project root. ` +
+                `The integration uses ${legacy} for now. Change the path to start at the root.`
+            )
+          }
+          translationsDirectory =
+            legacy ?? Translations.directory(resolved.translations, astroConfig.root)
+        }
 
         // A user-owned root page replaces the locale detection at /.
         // Without a prefix, / belongs to the default locale home page.
-        const hasIndexPage = fs.existsSync(new URL("./src/pages/index.astro", astroConfig.root))
-        if (hasIndexPage && !resolved.prefixDefaultLocale) {
+        const rootPage = findRootPage(astroConfig.root, astroConfig.srcDir)
+        if (rootPage && !resolved.prefixDefaultLocale) {
           throw new Error(
-            `${NAME} src/pages/index.astro has the same URL as the default locale home page. ` +
+            `${NAME} ${rootPage} has the same URL as the default locale home page. ` +
               "Remove it, or set prefixDefaultLocale to true."
           )
         }
-        if (hasIndexPage) {
-          logger.info("src/pages/index.astro replaces the locale detection at /.")
+        if (rootPage) {
+          logger.info(`${rootPage} replaces the locale detection at /.`)
         }
-        detectRoot = resolved.prefixDefaultLocale && !hasIndexPage
+        resolved.detectRoot = resolved.prefixDefaultLocale && !rootPage
+
+        if (config.detection && !resolved.prefixDefaultLocale) {
+          logger.warn(
+            "The detection option has no effect without prefixDefaultLocale: true. " +
+              "Paths without a prefix show the default locale."
+          )
+        }
 
         if ("ignore" in config) {
           logger.warn(
@@ -111,7 +156,6 @@ export default function i18n(config: I18nConfig): AstroIntegration {
           )
         }
 
-        // Register the virtual module so locale config is importable anywhere
         updateConfig({
           vite: {
             optimizeDeps: { exclude: ["@mannisto/astro-i18n"] },
@@ -124,7 +168,7 @@ export default function i18n(config: I18nConfig): AstroIntegration {
           },
         })
 
-        if (hasAdapter && detectRoot) {
+        if (hasAdapter && resolved.detectRoot) {
           injectRoute({
             pattern: "/",
             entrypoint: "@mannisto/astro-i18n/routes/detect",
@@ -143,42 +187,37 @@ export default function i18n(config: I18nConfig): AstroIntegration {
           })
         }
 
-        // Static sites with prefixDefaultLocale: true only need the build output
+        // A static site with a prefix for each locale gets all its redirects from the build output
         if (hasAdapter || !resolved.prefixDefaultLocale) {
           addMiddleware({ entrypoint: "@mannisto/astro-i18n/middleware", order: "pre" })
         }
       },
 
-      /**
-       * Runs after the final config is resolved. Loads and validates
-       * translation files if a translations path is configured.
-       */
-      "astro:config:done": ({ config: astroConfig, logger }) => {
+      "astro:config:done": ({ config: astroConfig, logger, injectTypes }) => {
         clientDir = astroConfig.build.client
-        if (!resolved.translations) return
-        translationData = Translations.load(resolved)
-        Translations.validate(translationData, resolved.defaultLocale, logger)
+        site = astroConfig.site
+        if (translationsDirectory) {
+          translationData = Translations.load(translationsDirectory, resolved.locales)
+          Translations.validate(translationData, resolved.locales, resolved.defaultLocale, logger)
+        }
+        injectTypes({
+          filename: "types.d.ts",
+          content: Declarations.content(resolved, translationData[resolved.defaultLocale]),
+        })
       },
 
-      /**
-       * Runs when the dev server starts. Sets up file watching so translation
-       * changes are picked up without a manual restart.
-       */
       "astro:server:setup": ({ server, logger }) => {
-        watchTranslations(server, resolved, logger, (data) => {
+        if (!translationsDirectory) return
+        watchTranslations(server, resolved, translationsDirectory, logger, (data) => {
           translationData = data
         })
       },
 
-      /**
-       * Runs after the build. Moves the default locale pages to the root, or
-       * writes the root locale detection page for static sites.
-       */
       "astro:build:done": ({ dir }) => {
         if (!resolved.prefixDefaultLocale) {
           Output.moveDefaultLocale(hasAdapter ? clientDir : dir, resolved.defaultLocale)
-        } else if (!hasAdapter && detectRoot) {
-          Output.writeDetectPage(dir, resolved)
+        } else if (!hasAdapter && resolved.detectRoot) {
+          Output.writeDetectPage(dir, resolved, site)
         }
       },
     },

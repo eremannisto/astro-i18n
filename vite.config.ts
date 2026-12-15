@@ -8,13 +8,7 @@ export default defineConfig({
     sortImports: { newlinesBetween: false, partitionByNewline: true },
     astro: true,
     sortPackageJson: false,
-    ignorePatterns: [
-      "dist",
-      ".github",
-      "**/*.md",
-      "pnpm-lock.yaml",
-      "tests/e2e/fixtures/validation/invalid-json/src/translations",
-    ],
+    ignorePatterns: ["dist", ".github", "**/*.md", "pnpm-lock.yaml"],
   },
   lint: {
     ignorePatterns: ["dist"],
@@ -53,14 +47,13 @@ export default defineConfig({
       "import/no-unassigned-import": ["error", { allow: ["**/*.css"] }],
       "oxc/no-map-spread": "off",
       "unicorn/no-array-reverse": "off",
+      "unicorn/no-array-sort": "off",
     },
     overrides: [
       {
-        files: ["tests/**"],
-        rules: {
-          "no-await-in-loop": "off",
-          "typescript/no-unsafe-type-assertion": "off",
-        },
+        // The unit tests give the hooks and the middleware a part of the Astro context
+        files: ["tests/unit/**"],
+        rules: { "typescript/no-unsafe-type-assertion": "off" },
       },
     ],
     options: {

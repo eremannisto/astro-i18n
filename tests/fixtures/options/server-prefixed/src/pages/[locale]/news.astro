@@ -1,0 +1,17 @@
+---
+import { LocaleHreflang } from "@mannisto/astro-i18n/components"
+import { Locale } from "@mannisto/astro-i18n/runtime"
+
+const { hreflang } = Locale.use(Astro)
+---
+
+<html lang={hreflang}>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Uutiset</title>
+    <LocaleHreflang url={Astro.url} site={Astro.site ?? Astro.url.origin} locales={["fi"]} />
+  </head>
+  <body>
+    <h1 data-testid="title">Uutiset</h1>
+  </body>
+</html>
