@@ -29,7 +29,7 @@ describe("translation reload in dev", () => {
     Files.write(translations, "en.json", '{"nav.home":"Start"}')
     await expect.poll(title, { timeout: 10_000 }).toBe("Start")
 
-    Files.write(translations, "en.json", "{")
+    Files.write(translations, "fi.json", "{")
     await expect.poll(server.output, { timeout: 10_000 }).toContain("Failed to reload translations")
     expect(await title()).toBe("Start")
   })

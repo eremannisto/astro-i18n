@@ -1,5 +1,6 @@
 import fs from "node:fs"
 import path from "node:path"
+import { parse } from "node-html-parser"
 import { describe, expect, it } from "vitest"
 
 import { Command } from "../lib/command"
@@ -25,7 +26,9 @@ function clientScripts(fixture: Fixture): string[] {
     .filter((file) => file.endsWith(".html"))
     .flatMap((file) => {
       const html = fs.readFileSync(path.join(client, file), "utf8")
-      return [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((match) => match[1])
+      return parse(html)
+        .querySelectorAll("script")
+        .map((script) => script.rawText)
     })
   return [...bundles, ...inline].filter((script) => script.trim() !== "")
 }
