@@ -1,20 +1,26 @@
 import { defineMiddleware } from "astro/middleware";
 import { config } from "virtual:astro-i18n/config";
-import "./constants-8fa4b529.js";
-import { t as Paths } from "./paths-02d2b368.js";
+import { t as Paths } from "./paths-4e00b000.js";
+import { t as Detection } from "./detection-aee08d30.js";
 // src/middleware.ts
 const codes = new Set(config.locales.map((localeConfig) => localeConfig.code));
 /**
-* Returns true for pages outside the [locale] folder, e.g. /privacy or /api/data.
+* Returns true for pages outside the [locale] folder, for example /privacy or /api/data.
 * The 404 route and the fallback route also get locale paths, so they are not root routes.
 */
 function isRootRoute(pattern) {
 	return !pattern.startsWith("/[locale]") && pattern !== "/404" && pattern !== "/[...i18nFallback]";
 }
+/**
+* Returns a path with a locale prefix and the Astro base: /about becomes /docs/fi/about.
+*/
+function prefixedPath(locale, path) {
+	return Paths.slash(Paths.add(`/${locale}${path}`, config.base), config.trailingSlash);
+}
 const onRequest = defineMiddleware((context, next) => {
 	if (context.isPrerendered && !import.meta.env.DEV) return next();
 	if (context.locals.i18nRewrite) return next();
-	const path = Paths.strip(context.url.pathname);
+	const path = Paths.strip(context.url.pathname, config.base);
 	if (isRootRoute(context.routePattern)) return next();
 	const locale = path.split("/")[1];
 	if (config.prefixDefaultLocale) return codes.has(locale) ? render(context, next) : redirect(context, path);
@@ -22,19 +28,19 @@ const onRequest = defineMiddleware((context, next) => {
 	return codes.has(locale) ? render(context, next) : rewrite(context, path);
 });
 /**
-* Renders the page of a locale path. The fallback route has no page for the path.
+* Renders the page of a locale path. When only the fallback route matches, the path has no page.
 */
 function render(context, next) {
 	return context.routePattern === "/[...i18nFallback]" ? notFound(context) : next();
 }
 /**
-* prefixDefaultLocale: true. Sends a path without a locale prefix to the
-* stored cookie locale or to the default locale: /about?id=12 becomes /en/about?id=12.
+* prefixDefaultLocale: true. Sends a path without a locale prefix to the detected
+* locale or to the default locale: /about?id=12 becomes /en/about?id=12.
 */
 function redirect(context, path) {
-	const stored = context.cookies.get("locale")?.value;
-	const locale = stored && codes.has(stored) ? stored : config.defaultLocale;
-	return context.redirect(Paths.slash(Paths.add(`/${locale}${path}`)) + context.url.search, 302);
+	const { code } = Detection.locale(context.cookies, context.request);
+	const target = prefixedPath(code, path) + context.url.search;
+	return Detection.redirect(context.redirect(target, 302));
 }
 /**
 * prefixDefaultLocale: false. Renders the default locale page for a path
@@ -42,7 +48,7 @@ function redirect(context, path) {
 */
 async function rewrite(context, path) {
 	context.locals.i18nRewrite = true;
-	const target = Paths.slash(Paths.add(`/${config.defaultLocale}${path}`)) + context.url.search;
+	const target = prefixedPath(config.defaultLocale, path) + context.url.search;
 	const response = await context.rewrite(target).catch(() => null);
 	if (!response || isEmptyNotFound(response)) return notFound(context);
 	return response;
@@ -61,7 +67,7 @@ function isEmptyNotFound(response) {
 */
 async function notFound(context) {
 	context.locals.i18nRewrite = true;
-	const response = await context.rewrite(Paths.add("/404")).catch(() => null);
+	const response = await context.rewrite(Paths.add("/404", config.base)).catch(() => null);
 	if (!response || response.status >= 500) return new Response(null, { status: 404 });
 	return new Response(response.body, {
 		status: 404,

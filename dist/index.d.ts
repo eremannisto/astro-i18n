@@ -1,4 +1,3 @@
-import { AstroIntegration } from "astro";
-import { a as LocaleDirection, i as LocaleConfig, n as I18nConfig, o as LocaleInstance, r as LocaleCode, s as TranslationValues } from "./types-23c7d6d0.js";
-export default function i18n(config: I18nConfig): AstroIntegration;
-export type { I18nConfig, LocaleCode, LocaleConfig, LocaleDirection, LocaleInstance, TranslationValues };
+import { a as LocaleConfig, c as LocaleInstance, i as LocaleCode, l as TranslationKey, n as DetectionMethod, o as LocaleDirection, r as I18nConfig, s as LocaleFormat, u as TranslationValues } from "./types-23c7d6d0.js";
+import { n as Sitemap, r as SitemapItem, t as i18n } from "./index-48afeedd.js";
+export { type DetectionMethod, type I18nConfig, type LocaleCode, type LocaleConfig, type LocaleDirection, type LocaleFormat, type LocaleInstance, Sitemap, type SitemapItem, type TranslationKey, type TranslationValues, i18n as default };

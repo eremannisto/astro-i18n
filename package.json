@@ -1,6 +1,6 @@
 {
   "name": "@mannisto/astro-i18n",
-  "version": "3.0.4",
+  "version": "3.1.0",
   "description": "Locale routing, locale detection and translations for Astro sites.",
   "keywords": [
     "astro",

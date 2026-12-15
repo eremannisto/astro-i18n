@@ -1,58 +1,62 @@
-import { i as LocaleConfig, o as LocaleInstance, r as LocaleCode, t as AstroContext } from "./types-23c7d6d0.js";
+import "./index-48afeedd.js";
+import { a as LocaleConfig, c as LocaleInstance, i as LocaleCode, t as AstroContext } from "./types-23c7d6d0.js";
 /**
- * Returns locale configuration by code, or all locales if no code is provided.
- * Throws if the specified locale code is not found.
+ * The data of one hreflang link.
  */
-declare function getLocale(): LocaleConfig[];
-declare function getLocale(code: LocaleCode): LocaleConfig;
+type HreflangLink = {
+  href: string;
+  hreflang: string;
+};
 /**
- * Locale utilities for managing i18n locale detection, URL generation, and switching.
- * Works with the virtual module configuration injected at build time.
+ * Reads the locale of a URL, makes locale URLs, switches the locale, and gives the
+ * locale of a request with its translations. The configuration comes from the
+ * virtual module of the integration. For browser scripts, use the smaller
+ * `@mannisto/astro-i18n/client`.
  */
 export declare const Locale: {
   /**
-   * Returns an array of all supported locale codes.
+   * The codes of all locales, in the order of the configuration.
    */
   readonly supported: LocaleCode[];
   /**
-   * Returns the default locale code from the configuration.
+   * The code of the default locale.
    */
   readonly defaultLocale: LocaleCode;
   /**
-   * Extracts the locale code from a URL pathname.
-   * Falls back to the default locale if no valid locale prefix is found.
+   * Returns the locale code of a URL. A URL without a known locale prefix
+   * gets the default locale.
    */
   fromURL(url: URL): LocaleCode;
   /**
-   * Generates the URL path of a page in the specified locale, with the Astro base.
-   * Strips any existing base and locale prefix and prepends the specified locale.
-   * The default locale has no prefix when prefixDefaultLocale is false.
-   * The slash at the end follows the Astro trailingSlash option.
+   * Returns the path of a page in a locale, with the Astro base. The path can have
+   * a base and a locale prefix: the function replaces them. The default locale has
+   * no prefix when prefixDefaultLocale is false. The slash at the end follows
+   * the Astro trailingSlash option.
    */
-  url(locale: LocaleCode, path?: string): string;
+  url(locale: string, path?: string): string;
   /**
-   * Switches the current locale and navigates to the new locale URL.
-   * Sets a cookie to persist the preference and redirects the browser.
-   * Only available in browser context.
+   * Stores the locale in the locale cookie and opens the page in that locale.
+   * Without a path, the function uses the current page. It works only in the browser.
    */
-  switch(locale: LocaleCode, path?: string): void;
+  switch(locale: string, path?: string): void;
   /**
-   * Returns locale configuration by code, or all locales if no code is provided.
-   * Throws if the specified locale code is not found.
+   * Returns the configuration of one locale, or of all locales without a code.
+   * Throws for an unknown code.
    */
-  get: typeof getLocale;
+  get: {
+    (): LocaleConfig[];
+    (code: string): LocaleConfig;
+  };
   /**
-   * Accepts the full Astro context and returns a request-scoped instance.
-   * All instance members are bound at creation time and safe to destructure.
+   * Returns the locale of the current request, with its t() function and its formatters.
+   * The members do not use `this`, so you can destructure them.
    */
   use(astro: AstroContext): LocaleInstance;
   /**
-   * Generates hreflang link objects for all supported locales, plus an x-default entry.
-   * Useful for rendering <link rel="alternate"> tags for SEO.
+   * Returns the data of the hreflang links of a page: one link for each locale,
+   * and an x-default link to the default locale. With `locales`, only these locales
+   * get a link, for a page that does not exist in all locales.
    */
-  hreflang(url: URL, site: string | URL): {
-    href: string;
-    hreflang: string;
-  }[];
+  hreflang(url: URL, site: string | URL, locales?: readonly string[]): HreflangLink[];
 };
 export {};
