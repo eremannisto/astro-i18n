@@ -1,25 +1,24 @@
 {
   "name": "@mannisto/astro-i18n",
   "version": "3.0.4",
-  "description": "A flexible alternative to Astro's built-in i18n, with locale routing, detection, and translations for static and SSR sites.",
-  "license": "MIT",
-  "type": "module",
-  "homepage": "https://github.com/eremannisto/astro-i18n#readme",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/eremannisto/astro-i18n.git"
-  },
-  "bugs": {
-    "url": "https://github.com/eremannisto/astro-i18n/issues"
-  },
+  "description": "Locale routing, locale detection and translations for Astro sites.",
   "keywords": [
     "astro",
     "astro-integration",
     "i18n",
-    "internationalisation",
+    "internationalization",
     "routing",
     "translations"
   ],
+  "homepage": "https://docs.mannisto.io/astro-i18n/overview",
+  "bugs": "https://github.com/eremannisto/astro-i18n/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eremannisto/astro-i18n.git"
+  },
+  "license": "MIT",
+  "author": "Ere Männistö (https://github.com/eremannisto)",
+  "type": "module",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -28,6 +27,10 @@
     "./runtime": {
       "types": "./dist/runtime.d.ts",
       "default": "./dist/runtime.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
     },
     "./middleware": {
       "types": "./dist/middleware.d.ts",
@@ -49,6 +52,9 @@
       "runtime": [
         "./dist/runtime.d.ts"
       ],
+      "client": [
+        "./dist/client.d.ts"
+      ],
       "middleware": [
         "./dist/middleware.d.ts"
       ],
@@ -64,27 +70,34 @@
   ],
   "scripts": {
     "build": "tsdown",
-    "prepublishOnly": "pnpm build",
     "format": "vp fmt",
     "lint": "vp check",
     "check": "vp check --fix",
-    "test:unit": "vitest run",
-    "test:fixtures": "pnpm --filter \"./tests/e2e/fixtures/**\" --filter \"!./tests/e2e/fixtures/validation/**\" exec astro build",
-    "test:e2e": "pnpm build > /dev/null 2>&1 && pnpm test:fixtures && playwright test",
-    "test": "pnpm run test:unit && pnpm run test:e2e"
+    "test": "vitest run && playwright test",
+    "test:unit": "vitest run --project unit",
+    "test:types": "vitest run --project types --project types-strict --project types-loose",
+    "test:build": "vitest run --project build",
+    "test:e2e": "playwright test",
+    "test:package": "vitest run --project package",
+    "test:coverage": "vitest run --project unit --coverage",
+    "prepublishOnly": "pnpm build"
   },
   "peerDependencies": {
     "astro": "^6.4.6 || ^7.0.0"
   },
   "devDependencies": {
+    "@arethetypeswrong/core": "^0.18.5",
     "@astrojs/compiler-rs": "^0.5.3",
-    "@playwright/test": "^1.65.1",
-    "@types/node": "^22.20.5",
-    "astro": "^7.4.13",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^22.20.8",
+    "@vitest/coverage-v8": "^5.1.2",
+    "astro": "^7.5.1",
+    "es-check": "^9.9.2",
+    "publint": "^0.3.25",
     "tsdown": "^0.23.10",
-    "typescript": "^5.9.3",
-    "vite-plus": "^1.9.0",
-    "vitest": "^4.1.12"
+    "typescript": "^6.0.3",
+    "vite-plus": "^1.10.0",
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@10.32.1+sha512.a706938f0e89ac1456b6563eab4edf1d1faf3368d1191fc5c59790e96dc918e4456ab2e67d613de1043d2e8c81f87303e6b40d4ffeca9df15ef1ad567348f2be"
 }

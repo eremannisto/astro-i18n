@@ -2,28 +2,29 @@ import type { APIRoute } from "astro"
 import { config } from "virtual:astro-i18n/config"
 
 import { COOKIE_AGE } from "../constants"
+import { Detection } from "../lib/detection"
 import { Locale } from "../lib/locale"
-import type { LocaleConfig } from "../types"
 
-/**
- * Injected at `/` when a server adapter is configured and prefixDefaultLocale is true.
- *
- * Reads the locale cookie for a stored preference, falls back to `defaultLocale`
- * — never infers locale from `Accept-Language` or other headers. Sets the cookie
- * and redirects to the appropriate `/[locale]/` URL.
- */
 export const prerender = false
 
-export const GET: APIRoute = ({ cookies, redirect, url }) => {
-  const supported = config.locales.map((localeConfig: LocaleConfig) => localeConfig.code)
-  const stored = cookies.get("locale")?.value
-  const locale = stored && supported.includes(stored) ? stored : config.defaultLocale
+/**
+ * The root route when the site has a server adapter and prefixDefaultLocale is true.
+ * Sends the browser to the detected locale, or to the default locale.
+ *
+ * With header detection, the cookie stores only a stored or a detected locale. The default
+ * locale is not stored, so a later visit with other browser languages gets a new detection.
+ */
+export const GET: APIRoute = ({ cookies, redirect, request, url }) => {
+  const { code, source } = Detection.locale(cookies, request)
 
-  cookies.set("locale", locale, {
-    path: "/",
-    maxAge: COOKIE_AGE,
-    sameSite: "lax",
-  })
+  const storesLocale = config.detection.includes("cookie")
+  if (storesLocale && (source !== "default" || !config.detection.includes("header"))) {
+    cookies.set(config.cookieName, code, {
+      path: "/",
+      maxAge: COOKIE_AGE,
+      sameSite: "lax",
+    })
+  }
 
-  return redirect(Locale.url(locale) + url.search, 302)
+  return Detection.redirect(redirect(Locale.url(code) + url.search, 302))
 }

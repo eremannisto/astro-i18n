@@ -4,11 +4,32 @@ import { fileURLToPath } from "node:url"
 
 import { NAME } from "../constants"
 import type { LocaleConfig, ResolvedI18nConfig } from "../types"
+import { Hreflang } from "./hreflang"
+import { Paths } from "./paths"
+import { Script } from "./script"
+
+/**
+ * Escapes a text for HTML content and for attribute values in double quotes.
+ */
+function escape(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+}
+
+/**
+ * Returns the name of a locale for a link: the endonym, the name or the code.
+ */
+function label(locale: LocaleConfig): string {
+  return locale.endonym ?? locale.name ?? locale.code
+}
 
 export const Output = {
   /**
-   * Moves the prerendered pages of the default locale to the root of the output,
-   * e.g. en/about/index.html to about/index.html. Throws if a target file exists.
+   * Moves the prerendered pages of the default locale to the root of the output, for example
+   * en/about/index.html to about/index.html. Throws if a target file exists.
    */
   moveDefaultLocale(dir: URL, locale: string): void {
     const root = fileURLToPath(dir)
@@ -23,7 +44,7 @@ export const Output = {
       }
     }
 
-    // build.format "file" writes the locale index page as en.html
+    // With build.format "file", Astro writes the home page of a locale as en.html
     const page = path.join(root, `${locale}.html`)
     if (fs.existsSync(page)) moves.push([page, path.join(root, "index.html")])
 
@@ -45,28 +66,38 @@ export const Output = {
   },
 
   /**
-   * Writes the root index.html for static sites. The page reads the locale cookie
-   * and sends the browser to the stored locale or to the default locale.
+   * Writes the root index.html for static sites. The page detects the locale of
+   * the visitor and opens the home page of that locale. Without JavaScript, the page
+   * shows a link to each locale. With the Astro site option, it also has hreflang links.
    */
-  writeDetectPage(dir: URL, config: ResolvedI18nConfig): void {
-    const supported = config.locales.map((localeConfig: LocaleConfig) => localeConfig.code)
-    const slash = config.trailingSlash === "never" ? "" : "/"
+  writeDetectPage(dir: URL, config: ResolvedI18nConfig, site?: string): void {
+    const defaultLocale = config.locales.find((locale) => locale.code === config.defaultLocale)
+    const lang = defaultLocale?.hreflang ?? config.defaultLocale
+    const alternates = site
+      ? Hreflang.links(config, Paths.add("/", config.base), site).map(
+          ({ href, hreflang }) =>
+            `\n    <link rel="alternate" href="${escape(href)}" hreflang="${escape(hreflang)}" />`
+        )
+      : []
+    const links = config.locales.map((locale) => {
+      const href = Paths.localize(config, locale.code, "/")
+      const language = escape(locale.hreflang ?? locale.code)
+      return `\n        <li><a href="${escape(href)}" hreflang="${language}" lang="${language}">${escape(label(locale))}</a></li>`
+    })
 
     const html = `<!DOCTYPE html>
-<html>
+<html lang="${escape(lang)}">
   <head>
     <meta charset="UTF-8" />
-    <script>
-      const supported = ${JSON.stringify(supported)};
-      const base = ${JSON.stringify(config.base)};
-      const defaultLocale = ${JSON.stringify(config.defaultLocale)};
-      const slash = ${JSON.stringify(slash)};
-      const stored = document.cookie.split("; ").find(r => r.startsWith("locale="))?.split("=")[1];
-      const locale = (stored && supported.includes(stored)) ? stored : defaultLocale;
-      window.location.replace(base + "/" + locale + slash + window.location.search + window.location.hash);
-    </script>
+    <title>${escape(config.locales.map(label).join(", "))}</title>${alternates.join("")}
+    <script>${Script.redirect(config)}</script>
   </head>
-  <body></body>
+  <body>
+    <noscript>
+      <ul>${links.join("")}
+      </ul>
+    </noscript>
+  </body>
 </html>`
 
     fs.writeFileSync(new URL("index.html", dir), html)

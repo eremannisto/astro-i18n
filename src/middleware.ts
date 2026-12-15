@@ -3,27 +3,35 @@ import { defineMiddleware } from "astro/middleware"
 import { config } from "virtual:astro-i18n/config"
 
 import { FALLBACK_PATTERN } from "./constants"
+import { Detection } from "./lib/detection"
 import { Paths } from "./lib/paths"
 import type { LocaleConfig } from "./types"
 
 const codes = new Set(config.locales.map((localeConfig: LocaleConfig) => localeConfig.code))
 
 /**
- * Returns true for pages outside the [locale] folder, e.g. /privacy or /api/data.
+ * Returns true for pages outside the [locale] folder, for example /privacy or /api/data.
  * The 404 route and the fallback route also get locale paths, so they are not root routes.
  */
 function isRootRoute(pattern: string): boolean {
   return !pattern.startsWith("/[locale]") && pattern !== "/404" && pattern !== FALLBACK_PATTERN
 }
 
+/**
+ * Returns a path with a locale prefix and the Astro base: /about becomes /docs/fi/about.
+ */
+function prefixedPath(locale: string, path: string): string {
+  return Paths.slash(Paths.add(`/${locale}${path}`, config.base), config.trailingSlash)
+}
+
 export const onRequest = defineMiddleware((context, next) => {
   // Prerendered pages render at build time with their /[locale] path
   if (context.isPrerendered && !import.meta.env.DEV) return next()
 
-  // The second pass after a rewrite from this middleware
+  // A rewrite from this middleware runs the middleware again
   if (context.locals.i18nRewrite) return next()
 
-  const path = Paths.strip(context.url.pathname)
+  const path = Paths.strip(context.url.pathname, config.base)
   if (isRootRoute(context.routePattern)) return next()
 
   const locale = path.split("/")[1]
@@ -37,20 +45,20 @@ export const onRequest = defineMiddleware((context, next) => {
 })
 
 /**
- * Renders the page of a locale path. The fallback route has no page for the path.
+ * Renders the page of a locale path. When only the fallback route matches, the path has no page.
  */
 function render(context: APIContext, next: MiddlewareNext) {
   return context.routePattern === FALLBACK_PATTERN ? notFound(context) : next()
 }
 
 /**
- * prefixDefaultLocale: true. Sends a path without a locale prefix to the
- * stored cookie locale or to the default locale: /about?id=12 becomes /en/about?id=12.
+ * prefixDefaultLocale: true. Sends a path without a locale prefix to the detected
+ * locale or to the default locale: /about?id=12 becomes /en/about?id=12.
  */
 function redirect(context: APIContext, path: string) {
-  const stored = context.cookies.get("locale")?.value
-  const locale = stored && codes.has(stored) ? stored : config.defaultLocale
-  return context.redirect(Paths.slash(Paths.add(`/${locale}${path}`)) + context.url.search, 302)
+  const { code } = Detection.locale(context.cookies, context.request)
+  const target = prefixedPath(code, path) + context.url.search
+  return Detection.redirect(context.redirect(target, 302))
 }
 
 /**
@@ -59,7 +67,7 @@ function redirect(context: APIContext, path: string) {
  */
 async function rewrite(context: APIContext, path: string) {
   context.locals.i18nRewrite = true
-  const target = Paths.slash(Paths.add(`/${config.defaultLocale}${path}`)) + context.url.search
+  const target = prefixedPath(config.defaultLocale, path) + context.url.search
   const response = await context.rewrite(target).catch(() => null)
   if (!response || isEmptyNotFound(response)) return notFound(context)
   return response
@@ -80,7 +88,7 @@ function isEmptyNotFound(response: Response): boolean {
  */
 async function notFound(context: APIContext) {
   context.locals.i18nRewrite = true
-  const response = await context.rewrite(Paths.add("/404")).catch(() => null)
+  const response = await context.rewrite(Paths.add("/404", config.base)).catch(() => null)
   if (!response || response.status >= 500) return new Response(null, { status: 404 })
   return new Response(response.body, { status: 404, headers: response.headers })
 }

@@ -1,0 +1,10 @@
+{
+  "name": "astro-i18n-fixture-slash-server-unprefixed",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@astrojs/node": "^11.2.0",
+    "@mannisto/astro-i18n": "workspace:*",
+    "astro": "^7.5.1"
+  }
+}

@@ -1,64 +1,99 @@
 import { defineConfig } from "@playwright/test"
 
-// Each fixture and the test file that tests it
-const fixtures = [
-  { path: "static/unprefixed", test: "unprefixed" },
-  { path: "server/unprefixed", test: "unprefixed" },
-  { path: "hybrid/unprefixed", test: "unprefixed" },
-  { path: "static/prefixed", test: "prefixed" },
-  { path: "server/prefixed", test: "prefixed" },
-  { path: "hybrid/prefixed", test: "prefixed" },
-  { path: "base/static-prefixed", test: "base-prefixed" },
-  { path: "base/server-prefixed", test: "base-prefixed" },
-  { path: "base/hybrid-unprefixed", test: "base-unprefixed" },
-  { path: "slash/server-unprefixed", test: "slash-unprefixed" },
-  { path: "slash/static-prefixed", test: "slash-prefixed" },
+import type { Fixture } from "./tests/lib/fixtures"
+import { freePorts } from "./tests/lib/port"
+import { type ServerKind, Servers } from "./tests/lib/servers"
+
+type Site = {
+  name: string
+  fixture: Fixture
+  kind: ServerKind
+  testMatch: string[]
+  use?: Record<string, string>
+}
+
+/**
+ * The sites of the browser tests. Each project starts only the server of its site.
+ */
+const SITES: Site[] = [
+  {
+    name: "static-prefixed",
+    fixture: "static/prefixed",
+    kind: "build",
+    testMatch: [
+      "root-detection.test.ts",
+      "locale-redirect.test.ts",
+      "locale-cookie.test.ts",
+      "switcher.test.ts",
+    ],
+  },
+  {
+    name: "base-static-prefixed",
+    fixture: "base/static-prefixed",
+    kind: "build",
+    testMatch: ["base-prefixed.test.ts"],
+  },
+  {
+    name: "base-hybrid-unprefixed",
+    fixture: "base/hybrid-unprefixed",
+    kind: "build",
+    testMatch: ["base-unprefixed.test.ts"],
+  },
+  {
+    name: "slash-static-prefixed",
+    fixture: "slash/static-prefixed",
+    kind: "build",
+    testMatch: ["trailing-slash.test.ts"],
+  },
+  {
+    name: "options-static-prefixed",
+    fixture: "options/static-prefixed",
+    kind: "build",
+    testMatch: ["detection.test.ts"],
+  },
+  // In dev, a static site has no root detection page, so LocaleRedirect also handles the root
+  {
+    name: "base-static-prefixed-dev",
+    fixture: "base/static-prefixed",
+    kind: "dev",
+    testMatch: ["dev-redirect.test.ts"],
+    use: { root: "/docs/", home: "/docs/en/" },
+  },
+  {
+    name: "slash-static-prefixed-dev",
+    fixture: "slash/static-prefixed",
+    kind: "dev",
+    testMatch: ["dev-redirect.test.ts"],
+    use: { root: "/", home: "/en" },
+  },
 ]
 
-// Each fixture runs twice: with the dev server and with a production build.
-// `pnpm test:fixtures` builds the fixtures first, so no build runs at the same
-// time as a dev server in the same folder.
-const servers = fixtures.flatMap((fixture, index) => {
-  const cwd = `./tests/e2e/fixtures/${fixture.path}`
-  return [
-    {
-      name: `${fixture.path} (dev)`,
-      test: fixture.test,
-      cwd,
-      port: 4000 + index,
-      command: `pnpm astro dev --port ${4000 + index}`,
-    },
-    {
-      name: `${fixture.path} (build)`,
-      test: fixture.test,
-      cwd,
-      port: 4100 + index,
-      command: `pnpm astro preview --port ${4100 + index}`,
-    },
-  ]
-})
+const ports = await freePorts("ASTRO_I18N_E2E_PORTS", SITES.length)
 
 export default defineConfig({
   testDir: "./tests/e2e",
   outputDir: "./tests/e2e/results",
-  reporter: [["list"]],
-  workers: 1,
-  projects: [
-    ...servers.map((server) => ({
-      name: server.name,
-      use: { baseURL: `http://localhost:${server.port}` },
-      testMatch: `**/e2e/${server.test}.test.ts`,
-    })),
-    {
-      name: "validation",
-      testMatch: "**/e2e/validation.test.ts",
-    },
-  ],
-  webServer: servers.map((server) => ({
-    command: server.command,
-    cwd: server.cwd,
-    port: server.port,
-    timeout: 120_000,
-    reuseExistingServer: !process.env.CI,
-  })),
+  globalSetup: "./tests/lib/e2e-setup.ts",
+  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
+  fullyParallel: true,
+  forbidOnly: Boolean(process.env.CI),
+  retries: process.env.CI ? 1 : 0,
+  use: { trace: "retain-on-failure" },
+  projects: SITES.map((site, index) => {
+    const port = ports[index]
+    const { command, args, cwd, env } = Servers.command(site.fixture, site.kind, port)
+    return {
+      name: site.name,
+      testMatch: site.testMatch,
+      use: { baseURL: `http://localhost:${port}`, ...site.use },
+      webServer: {
+        command: [command, ...args].join(" "),
+        cwd,
+        port,
+        env,
+        timeout: 120_000,
+        reuseExistingServer: false,
+      },
+    }
+  }),
 })

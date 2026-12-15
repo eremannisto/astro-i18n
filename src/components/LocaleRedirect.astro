@@ -1,29 +1,5 @@
 ---
-import { Locale } from "@mannisto/astro-i18n/runtime"
-import { config } from "virtual:astro-i18n/config"
-
-const supported = Locale.supported
-const defaultLocale = Locale.defaultLocale
-const base = config.base
-const trailingSlash = config.trailingSlash
+import { config, redirectScript } from "virtual:astro-i18n/config"
 ---
 
-{config.prefixDefaultLocale && <script
-  is:inline
-  define:vars={{ supported, defaultLocale, base, trailingSlash }}
->
-  const pathname = window.location.pathname.slice(base.length) || "/"
-  const firstSegment = pathname.split("/").find(Boolean)
-
-  if (!supported.includes(firstSegment)) {
-    const stored = document.cookie
-      .split("; ")
-      .find((cookie) => cookie.startsWith("locale="))
-      ?.split("=")[1]
-    const locale = stored && supported.includes(stored) ? stored : defaultLocale
-    const path = trailingSlash === "never" && pathname === "/" ? "" : pathname
-    window.location.replace(
-      `${base}/${locale}${path}${window.location.search}${window.location.hash}`
-    )
-  }
-</script>}
+{config.prefixDefaultLocale && <script is:inline set:html={redirectScript} />}

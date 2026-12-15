@@ -1,23 +1,25 @@
 ---
+import { config } from "virtual:astro-i18n/config"
+
 export interface Props {
   locale: string
   age?: number
 }
 
 const { locale, age = 31536000 } = Astro.props
+const name = config.cookieName
 ---
 
-<script is:inline define:vars={{ locale, age }}>
+<script is:inline define:vars={{ locale, age, name }}>
   if ("cookieStore" in window) {
     void window.cookieStore.set({
-      name: "locale",
+      name,
       value: locale,
       path: "/",
       sameSite: "lax",
       expires: Date.now() + age * 1000,
     })
   } else {
-    // biome-ignore lint/suspicious/noDocumentCookie: Cookie Store API not available
-    document.cookie = `locale=${locale}; path=/; SameSite=Lax; Max-Age=${age}`
+    document.cookie = `${name}=${locale}; path=/; SameSite=Lax; Max-Age=${age}`
   }
 </script>

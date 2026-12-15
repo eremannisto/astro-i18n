@@ -10,7 +10,6 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-
 # Environment variables
 .env
 .env.production
@@ -23,6 +22,8 @@ pnpm-debug.log*
 
 # Test results
 tests/e2e/results/
+playwright-report/
+coverage/
 
 # Fixture builds
-tests/e2e/fixtures/**/dist/
+tests/fixtures/**/dist/

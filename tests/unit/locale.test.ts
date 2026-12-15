@@ -1,59 +1,38 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
-import { Mock } from "../lib/utils"
+import { COOKIE_AGE } from "../../src/constants"
+import { Mock, Virtual } from "../lib/unit"
 
-const resolvedConfig = {
-  locales: [
-    { code: "en", name: "English", endonym: "English" },
-    { code: "fi", name: "Finnish", endonym: "Suomi", phrase: "Suomeksi", direction: "rtl" },
-  ],
-  defaultLocale: "en",
-  prefixDefaultLocale: true,
-  base: "",
-  translations: "./src/translations",
-}
+const Locale = await Virtual.locale()
 
-vi.mock("virtual:astro-i18n/config", () => ({
-  config: resolvedConfig,
-  translations: Mock.translations,
-}))
-
-const { Locale } = await import("../../src/lib/locale")
-
-describe("Locale.supported", () => {
+describe("Locale.supported and Locale.defaultLocale", () => {
   it("returns all locale codes", () => {
     expect(Locale.supported).toEqual(["en", "fi"])
   })
-})
 
-describe("Locale.defaultLocale", () => {
   it("returns the default locale code", () => {
     expect(Locale.defaultLocale).toBe("en")
   })
 })
 
 describe("Locale.fromURL", () => {
-  it("returns the locale from a URL", () => {
-    expect(Locale.fromURL(new URL("https://example.com/fi/about"))).toBe("fi")
-    expect(Locale.fromURL(new URL("https://example.com/en/"))).toBe("en")
-  })
-
-  it("returns defaultLocale when no locale found in URL", () => {
-    expect(Locale.fromURL(new URL("https://example.com/about"))).toBe("en")
-    expect(Locale.fromURL(new URL("https://example.com/"))).toBe("en")
-  })
-
-  it("returns defaultLocale for unknown locale in URL", () => {
-    expect(Locale.fromURL(new URL("https://example.com/de/about"))).toBe("en")
+  it.each([
+    ["/fi/about", "fi"],
+    ["/en/", "en"],
+    ["/about", "en"],
+    ["/", "en"],
+    ["/de/about", "en"],
+  ])("returns the locale of %s", (pathname, expected) => {
+    expect(Locale.fromURL(new URL(`https://example.com${pathname}`))).toBe(expected)
   })
 })
 
 describe("Locale.get", () => {
-  it("returns all locale configs when called without a code", () => {
-    expect(Locale.get()).toEqual(resolvedConfig.locales)
+  it("returns all locale configurations without a code", () => {
+    expect(Locale.get()).toEqual(Virtual.defaults.locales)
   })
 
-  it("returns a single locale config by code", () => {
+  it("returns the configuration of one locale", () => {
     expect(Locale.get("fi")).toEqual({
       code: "fi",
       name: "Finnish",
@@ -64,167 +43,191 @@ describe("Locale.get", () => {
   })
 
   it("throws for an unknown locale code", () => {
-    expect(() => Locale.get("de")).toThrow('Locale "de" not found.')
+    expect(() => Locale.get("de")).toThrow('@mannisto/astro-i18n Locale "de" not found.')
   })
 })
 
 describe("Locale.url", () => {
-  it("returns locale root when no path provided", () => {
-    expect(Locale.url("fi")).toBe("/fi/")
-    expect(Locale.url("en")).toBe("/en/")
-  })
-
-  it("returns locale root when path is /", () => {
-    expect(Locale.url("fi", "/")).toBe("/fi/")
-  })
-
-  it("builds a locale-prefixed URL from a plain path", () => {
-    expect(Locale.url("fi", "/about")).toBe("/fi/about")
-    expect(Locale.url("en", "/about")).toBe("/en/about")
-  })
-
-  it("strips existing locale prefix before building URL", () => {
-    expect(Locale.url("fi", "/en/about")).toBe("/fi/about")
-    expect(Locale.url("en", "/fi/about")).toBe("/en/about")
+  it.each([
+    ["fi", undefined, "/fi/"],
+    ["en", undefined, "/en/"],
+    ["fi", "/", "/fi/"],
+    ["fi", "/about", "/fi/about"],
+    ["en", "/about", "/en/about"],
+    ["fi", "about", "/fi/about"],
+    ["fi", "/en/about", "/fi/about"],
+    ["en", "/fi/about", "/en/about"],
+  ])("returns the %s path of %s", (locale, path, expected) => {
+    expect(Locale.url(locale, path)).toBe(expected)
   })
 })
 
-describe("Locale.switch", () => {
-  it("warns when called on the server", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
-    Locale.switch("fi")
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("can only be called in the browser"))
-    warn.mockRestore()
-  })
-})
-
-describe("Locale.use — instance", () => {
-  it("returns locale fields for a prefixed URL", () => {
+describe("Locale.use", () => {
+  it("returns the locale of a URL with a prefix", () => {
     const locale = Locale.use(Mock.astro("/fi/about"))
-    expect(locale.code).toBe("fi")
-    expect(locale.name).toBe("Finnish")
-    expect(locale.endonym).toBe("Suomi")
-    expect(locale.phrase).toBe("Suomeksi")
-    expect(locale.direction).toBe("rtl")
+    expect(locale).toEqual({
+      code: "fi",
+      name: "Finnish",
+      endonym: "Suomi",
+      phrase: "Suomeksi",
+      direction: "rtl",
+      hreflang: "fi",
+      t: expect.any(Function),
+      format: { number: expect.any(Function), date: expect.any(Function) },
+    })
   })
 
-  it("falls back to defaultLocale when URL has no locale prefix", () => {
+  it("returns the default locale and the direction ltr for a URL without a prefix", () => {
     const locale = Locale.use(Mock.astro("/about"))
-    expect(locale.code).toBe("en")
-    expect(locale.name).toBe("English")
-    expect(locale.endonym).toBe("English")
-    expect(locale.phrase).toBeUndefined()
-    expect(locale.direction).toBe("ltr")
+    expect(locale).toEqual({
+      code: "en",
+      name: "English",
+      endonym: "English",
+      phrase: undefined,
+      direction: "ltr",
+      hreflang: "en",
+      t: expect.any(Function),
+      format: { number: expect.any(Function), date: expect.any(Function) },
+    })
   })
 
-  it("defaults direction to ltr when not configured", () => {
-    expect(Locale.use(Mock.astro("/en/about")).direction).toBe("ltr")
-  })
-
-  it("all members are safe to destructure", () => {
-    const { code, name, endonym, phrase, direction, t } = Locale.use(Mock.astro("/fi/about"))
+  it("gives members that work after destructuring", () => {
+    const { code, t } = Locale.use(Mock.astro("/fi/about"))
     expect(code).toBe("fi")
-    expect(name).toBe("Finnish")
-    expect(endonym).toBe("Suomi")
-    expect(phrase).toBe("Suomeksi")
-    expect(direction).toBe("rtl")
     expect(t("nav.home")).toBe("Etusivu")
   })
-})
 
-describe("Locale.use — without translations", () => {
-  beforeEach(() => {
-    vi.resetModules()
+  it("gives a t() that throws when the translations path is not set", async () => {
+    const WithoutTranslations = await Virtual.locale({ translations: undefined }, {})
+    const { t } = WithoutTranslations.use(Mock.astro("/en/about"))
+    expect(() => t("nav.home")).toThrow(
+      '@mannisto/astro-i18n t("nav.home") was called but translations are not configured. ' +
+        "Add a translations path to your i18n config to enable translations. " +
+        "In the browser, t() is not available: pass the translated text as a prop."
+    )
   })
 
-  it("throws when t() is called but translations are not configured", async () => {
-    vi.doMock("virtual:astro-i18n/config", () => ({
-      config: { ...resolvedConfig, translations: undefined },
-      translations: {},
-    }))
-    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
-    const { t } = ReloadedLocale.use(Mock.astro("/en/about"))
-    expect(() => t("nav.home")).toThrow("translations are not configured")
+  it("throws when the translations do not have the locale", async () => {
+    const OnlyEnglish = await Virtual.locale({}, { en: Mock.translations.en })
+    expect(() => OnlyEnglish.use(Mock.astro("/fi/about"))).toThrow(
+      '@mannisto/astro-i18n No translations found for locale "fi".'
+    )
   })
 })
+
+/**
+ * Returns the expected hreflang links. The x-default link has the English URL.
+ */
+function links(english: string, finnish: string) {
+  return [
+    { href: english, hreflang: "en" },
+    { href: finnish, hreflang: "fi" },
+    { href: english, hreflang: "x-default" },
+  ]
+}
 
 describe("Locale.hreflang", () => {
-  it("returns hreflang entries for all locales plus x-default", () => {
-    const result = Locale.hreflang(new URL("https://example.com/en/about"), "https://example.com")
-    expect(result).toEqual([
-      { href: "https://example.com/en/about", hreflang: "en" },
-      { href: "https://example.com/fi/about", hreflang: "fi" },
-      { href: "https://example.com/en/about", hreflang: "x-default" },
-    ])
+  it.each([
+    ["/en/about", "https://example.com/en/about", "https://example.com/fi/about"],
+    ["/fi/about", "https://example.com/en/about", "https://example.com/fi/about"],
+    ["/en/", "https://example.com/en/", "https://example.com/fi/"],
+  ])("returns a link for each locale and x-default for %s", (pathname, english, finnish) => {
+    const result = Locale.hreflang(new URL(`https://example.com${pathname}`), "https://example.com")
+    expect(result).toEqual(links(english, finnish))
   })
 
-  it("strips existing locale prefix when generating alternate URLs", () => {
-    const result = Locale.hreflang(new URL("https://example.com/fi/about"), "https://example.com")
-    expect(result).toEqual([
-      { href: "https://example.com/en/about", hreflang: "en" },
-      { href: "https://example.com/fi/about", hreflang: "fi" },
-      { href: "https://example.com/en/about", hreflang: "x-default" },
-    ])
-  })
-
-  it("handles root path", () => {
-    const result = Locale.hreflang(new URL("https://example.com/en/"), "https://example.com")
-    expect(result).toEqual([
-      { href: "https://example.com/en/", hreflang: "en" },
-      { href: "https://example.com/fi/", hreflang: "fi" },
-      { href: "https://example.com/en/", hreflang: "x-default" },
-    ])
-  })
-
-  it("accepts site as a URL object", () => {
+  it("accepts the site as a URL", () => {
     const result = Locale.hreflang(
       new URL("https://example.com/en/about"),
       new URL("https://example.com")
     )
-    expect(result).toEqual([
-      { href: "https://example.com/en/about", hreflang: "en" },
-      { href: "https://example.com/fi/about", hreflang: "fi" },
-      { href: "https://example.com/en/about", hreflang: "x-default" },
+    expect(result).toEqual(links("https://example.com/en/about", "https://example.com/fi/about"))
+  })
+})
+
+describe("Locale.hreflang with the locales of a page", () => {
+  const url = new URL("https://example.com/fi/news")
+
+  it("returns links only for the locales of the page, without x-default", () => {
+    expect(Locale.hreflang(url, "https://example.com", ["fi"])).toEqual([
+      { href: "https://example.com/fi/news", hreflang: "fi" },
     ])
   })
 
-  it("x-default always points to defaultLocale", () => {
-    const result = Locale.hreflang(new URL("https://example.com/fi/about"), "https://example.com")
-    const xDefault = result.find((link) => link.hreflang === "x-default")
-    expect(xDefault?.href).toBe("https://example.com/en/about")
+  it("keeps x-default when the page exists in the default locale", () => {
+    expect(Locale.hreflang(url, "https://example.com", ["en", "fi"])).toEqual(
+      links("https://example.com/en/news", "https://example.com/fi/news")
+    )
+  })
+
+  it("keeps the order of the configuration", () => {
+    const result = Locale.hreflang(url, "https://example.com", ["fi", "en"])
+    expect(result.map((link) => link.hreflang)).toEqual(["en", "fi", "x-default"])
+  })
+
+  it("throws for an unknown locale", () => {
+    expect(() => Locale.hreflang(url, "https://example.com", ["de"])).toThrow(
+      '@mannisto/astro-i18n Locale.hreflang() got an unknown locale "de".'
+    )
+  })
+})
+
+describe("x-default with header detection", () => {
+  it.each([
+    [{}, "/en/", "https://example.com/"],
+    [{}, "/fi/", "https://example.com/"],
+    [{}, "/fi/about", "https://example.com/en/about"],
+    [{ base: "/docs" }, "/docs/fi/", "https://example.com/docs/"],
+    [{ base: "/docs", trailingSlash: "never" as const }, "/docs/fi", "https://example.com/docs"],
+    [{ detectRoot: false }, "/fi/", "https://example.com/en/"],
+    [{ detection: ["cookie" as const] }, "/fi/", "https://example.com/en/"],
+  ])("with %j, links %s to %s", async (config, pathname, xDefault) => {
+    const Header = await Virtual.locale({ detection: ["cookie", "header"], ...config })
+    const result = Header.hreflang(new URL(`https://example.com${pathname}`), "https://example.com")
+    expect(result.at(-1)).toEqual({ href: xDefault, hreflang: "x-default" })
+  })
+})
+
+describe("the hreflang of a locale", () => {
+  const config = {
+    locales: [{ code: "en", hreflang: "en-GB" }, { code: "fi" }],
+  }
+
+  it("is the language of the hreflang links", async () => {
+    const WithHreflang = await Virtual.locale(config)
+    const result = WithHreflang.hreflang(new URL("https://example.com/en/"), "https://example.com")
+    expect(result.map((link) => link.hreflang)).toEqual(["en-GB", "fi", "x-default"])
+  })
+
+  it("is the hreflang of Locale.use, and the code is the default", async () => {
+    const WithHreflang = await Virtual.locale(config)
+    expect(WithHreflang.use(Mock.astro("/en/")).hreflang).toBe("en-GB")
+    expect(WithHreflang.use(Mock.astro("/fi/")).hreflang).toBe("fi")
+  })
+
+  it("is the language of the formatters", async () => {
+    const WithHreflang = await Virtual.locale({ locales: [{ code: "en", hreflang: "en-IN" }] })
+    expect(WithHreflang.use(Mock.astro("/en/")).format.number(1234567)).toBe("12,34,567")
   })
 })
 
 describe("prefixDefaultLocale: false", () => {
-  beforeEach(() => {
-    vi.resetModules()
-    vi.doMock("virtual:astro-i18n/config", () => ({
-      config: { ...resolvedConfig, prefixDefaultLocale: false },
-      translations: Mock.translations,
-    }))
+  it("makes default locale paths without a prefix", async () => {
+    const Unprefixed = await Virtual.locale({ prefixDefaultLocale: false })
+    expect(Unprefixed.url("en")).toBe("/")
+    expect(Unprefixed.url("en", "/about")).toBe("/about")
+    expect(Unprefixed.url("en", "/fi/about")).toBe("/about")
   })
 
-  it("Locale.url returns default locale paths without a prefix", async () => {
-    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
-    expect(ReloadedLocale.url("en")).toBe("/")
-    expect(ReloadedLocale.url("en", "/about")).toBe("/about")
-    expect(ReloadedLocale.url("en", "/fi/about")).toBe("/about")
+  it("keeps the prefix of the other locales", async () => {
+    const Unprefixed = await Virtual.locale({ prefixDefaultLocale: false })
+    expect(Unprefixed.url("fi")).toBe("/fi/")
+    expect(Unprefixed.url("fi", "/about")).toBe("/fi/about")
   })
 
-  it("Locale.url keeps the prefix for other locales", async () => {
-    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
-    expect(ReloadedLocale.url("fi")).toBe("/fi/")
-    expect(ReloadedLocale.url("fi", "/about")).toBe("/fi/about")
-  })
-
-  it("Locale.use reads the default locale from a path without a prefix", async () => {
-    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
-    expect(ReloadedLocale.use(Mock.astro("/about")).code).toBe("en")
-  })
-
-  it("Locale.hreflang returns default locale URLs without a prefix", async () => {
-    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
-    const result = ReloadedLocale.hreflang(
+  it("returns hreflang links without a prefix for the default locale", async () => {
+    const Unprefixed = await Virtual.locale({ prefixDefaultLocale: false })
+    const result = Unprefixed.hreflang(
       new URL("https://example.com/en/about"),
       "https://example.com"
     )
@@ -237,135 +240,132 @@ describe("prefixDefaultLocale: false", () => {
 })
 
 describe("base", () => {
-  beforeEach(() => {
-    vi.resetModules()
-    vi.doMock("virtual:astro-i18n/config", () => ({
-      config: { ...resolvedConfig, base: "/docs" },
-      translations: Mock.translations,
-    }))
+  it("adds the base to locale paths", async () => {
+    const WithBase = await Virtual.locale({ base: "/docs" })
+    expect(WithBase.url("fi")).toBe("/docs/fi/")
+    expect(WithBase.url("fi", "/about")).toBe("/docs/fi/about")
+    expect(WithBase.url("fi", "/docs/en/about")).toBe("/docs/fi/about")
   })
 
-  it("Locale.url adds the base", async () => {
-    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
-    expect(ReloadedLocale.url("fi")).toBe("/docs/fi/")
-    expect(ReloadedLocale.url("fi", "/about")).toBe("/docs/fi/about")
+  it("reads the locale after the base", async () => {
+    const WithBase = await Virtual.locale({ base: "/docs" })
+    expect(WithBase.fromURL(new URL("https://example.com/docs/fi/about"))).toBe("fi")
   })
 
-  it("Locale.url replaces the locale of a path with the base", async () => {
-    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
-    expect(ReloadedLocale.url("fi", "/docs/en/about")).toBe("/docs/fi/about")
-  })
-
-  it("Locale.fromURL reads the locale after the base", async () => {
-    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
-    expect(ReloadedLocale.fromURL(new URL("https://example.com/docs/fi/about"))).toBe("fi")
-  })
-
-  it("Locale.hreflang includes the base", async () => {
-    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
-    const result = ReloadedLocale.hreflang(
-      new URL("https://example.com/docs/fi/"),
-      "https://example.com"
-    )
+  it("adds the base to hreflang links", async () => {
+    const WithBase = await Virtual.locale({ base: "/docs" })
+    const result = WithBase.hreflang(new URL("https://example.com/docs/fi/"), "https://example.com")
     expect(result[0]).toEqual({ href: "https://example.com/docs/en/", hreflang: "en" })
   })
 })
 
-describe("Locale.switch in the browser", () => {
-  it("logs an error and does nothing for an unknown locale", () => {
-    const assign = vi.fn()
-    vi.stubGlobal("window", { location: { assign, pathname: "/en/" } })
-    const error = vi.spyOn(console, "error").mockImplementation(() => {})
-    Locale.switch("de")
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('unknown locale "de"'))
-    expect(assign).not.toHaveBeenCalled()
-    error.mockRestore()
-    vi.unstubAllGlobals()
-  })
-})
-
-describe("trailingSlash: always", () => {
-  beforeEach(() => {
-    vi.resetModules()
-    vi.doMock("virtual:astro-i18n/config", () => ({
-      config: { ...resolvedConfig, prefixDefaultLocale: false, trailingSlash: "always" },
-      translations: Mock.translations,
-    }))
+describe("trailingSlash", () => {
+  it("adds the slash with always", async () => {
+    const Always = await Virtual.locale({ prefixDefaultLocale: false, trailingSlash: "always" })
+    expect(Always.url("fi", "/about")).toBe("/fi/about/")
+    expect(Always.url("fi", "/about/")).toBe("/fi/about/")
+    expect(Always.url("en", "/fi/about")).toBe("/about/")
+    expect(Always.url("fi")).toBe("/fi/")
+    expect(Always.url("en")).toBe("/")
+    expect(Always.url("fi", "/rss.xml")).toBe("/fi/rss.xml")
   })
 
-  it("Locale.url adds the slash", async () => {
-    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
-    expect(ReloadedLocale.url("fi", "/about")).toBe("/fi/about/")
-    expect(ReloadedLocale.url("fi", "/about/")).toBe("/fi/about/")
-    expect(ReloadedLocale.url("en", "/fi/about")).toBe("/about/")
-    expect(ReloadedLocale.url("fi")).toBe("/fi/")
-    expect(ReloadedLocale.url("en")).toBe("/")
-  })
-
-  it("Locale.url keeps a file without the slash", async () => {
-    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
-    expect(ReloadedLocale.url("fi", "/rss.xml")).toBe("/fi/rss.xml")
-  })
-
-  it("Locale.hreflang adds the slash", async () => {
-    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
-    const result = ReloadedLocale.hreflang(
-      new URL("https://example.com/about"),
-      "https://example.com"
-    )
+  it("adds the slash to hreflang links with always", async () => {
+    const Always = await Virtual.locale({ prefixDefaultLocale: false, trailingSlash: "always" })
+    const result = Always.hreflang(new URL("https://example.com/about"), "https://example.com")
     expect(result).toEqual([
       { href: "https://example.com/about/", hreflang: "en" },
       { href: "https://example.com/fi/about/", hreflang: "fi" },
       { href: "https://example.com/about/", hreflang: "x-default" },
     ])
   })
-})
 
-describe("trailingSlash: never", () => {
-  beforeEach(() => {
-    vi.resetModules()
-    vi.doMock("virtual:astro-i18n/config", () => ({
-      config: { ...resolvedConfig, prefixDefaultLocale: false, trailingSlash: "never" },
-      translations: Mock.translations,
-    }))
+  it("removes all slashes at the end with never, and keeps the root", async () => {
+    const Never = await Virtual.locale({ prefixDefaultLocale: false, trailingSlash: "never" })
+    expect(Never.url("fi", "/about/")).toBe("/fi/about")
+    expect(Never.url("fi", "/about///")).toBe("/fi/about")
+    expect(Never.url("fi")).toBe("/fi")
+    expect(Never.url("en", "/fi/")).toBe("/")
+    expect(Never.url("en", "///")).toBe("/")
   })
 
-  it("Locale.url removes the slash, also from the locale root", async () => {
-    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
-    expect(ReloadedLocale.url("fi", "/about/")).toBe("/fi/about")
-    expect(ReloadedLocale.url("fi")).toBe("/fi")
-    expect(ReloadedLocale.url("en", "/fi/")).toBe("/")
-  })
-
-  it("Locale.url removes the slash after the base", async () => {
-    vi.resetModules()
-    vi.doMock("virtual:astro-i18n/config", () => ({
-      config: {
-        ...resolvedConfig,
-        prefixDefaultLocale: false,
-        trailingSlash: "never",
-        base: "/docs",
-      },
-      translations: Mock.translations,
-    }))
-    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
-    expect(ReloadedLocale.url("en")).toBe("/docs")
-    expect(ReloadedLocale.url("fi")).toBe("/docs/fi")
+  it("removes the slash after the base with never", async () => {
+    const Never = await Virtual.locale({
+      prefixDefaultLocale: false,
+      trailingSlash: "never",
+      base: "/docs",
+    })
+    expect(Never.url("en")).toBe("/docs")
+    expect(Never.url("fi")).toBe("/docs/fi")
   })
 })
 
-describe("trailingSlash: never with many slashes", () => {
-  beforeEach(() => {
-    vi.resetModules()
-    vi.doMock("virtual:astro-i18n/config", () => ({
-      config: { ...resolvedConfig, prefixDefaultLocale: false, trailingSlash: "never" },
-      translations: Mock.translations,
-    }))
+/**
+ * Gives the test a browser window and document, with or without the Cookie Store API.
+ */
+function browser(cookieStore?: { set: () => Promise<void> }) {
+  const assign = vi.fn()
+  const document = { cookie: "" }
+  vi.stubGlobal("window", {
+    location: { assign, pathname: "/en/about" },
+    ...(cookieStore && { cookieStore }),
+  })
+  vi.stubGlobal("document", document)
+  return { assign, document }
+}
+
+describe("Locale.switch", () => {
+  it("warns and does nothing on the server", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    Locale.switch("fi")
+    expect(warn).toHaveBeenCalledWith(
+      "@mannisto/astro-i18n Locale.switch() can only be called in the browser."
+    )
   })
 
-  it("Locale.url removes all slashes at the end, and keeps the root", async () => {
-    const { Locale: ReloadedLocale } = await import("../../src/lib/locale")
-    expect(ReloadedLocale.url("fi", "/about///")).toBe("/fi/about")
-    expect(ReloadedLocale.url("en", "///")).toBe("/")
+  it("logs an error and does nothing for an unknown locale", () => {
+    const { assign, document } = browser()
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    Locale.switch("de")
+    expect(error).toHaveBeenCalledWith(
+      '@mannisto/astro-i18n Locale.switch() got an unknown locale "de".'
+    )
+    expect(assign).not.toHaveBeenCalled()
+    expect(document.cookie).toBe("")
+  })
+
+  it("sets the cookie with document.cookie and opens the current page in the locale", () => {
+    const { assign, document } = browser()
+    Locale.switch("fi")
+    expect(document.cookie).toBe(`locale=fi; path=/; SameSite=Lax; Max-Age=${COOKIE_AGE}`)
+    expect(assign).toHaveBeenCalledWith("/fi/about")
+  })
+
+  it("sets the cookie with the Cookie Store API when the browser has it", () => {
+    vi.spyOn(Date, "now").mockReturnValue(1000)
+    const cookieStore = { set: vi.fn(() => Promise.resolve()) }
+    const { document } = browser(cookieStore)
+    Locale.switch("fi")
+    expect(cookieStore.set).toHaveBeenCalledWith({
+      name: "locale",
+      value: "fi",
+      path: "/",
+      sameSite: "lax",
+      expires: 1000 + COOKIE_AGE * 1000,
+    })
+    expect(document.cookie).toBe("")
+  })
+
+  it("uses the cookieName option", async () => {
+    const Named = await Virtual.locale({ cookieName: "language" })
+    const { document } = browser()
+    Named.switch("fi")
+    expect(document.cookie).toBe(`language=fi; path=/; SameSite=Lax; Max-Age=${COOKIE_AGE}`)
+  })
+
+  it("opens the given path in the locale", () => {
+    const { assign } = browser()
+    Locale.switch("fi", "/contact")
+    expect(assign).toHaveBeenCalledWith("/fi/contact")
   })
 })
