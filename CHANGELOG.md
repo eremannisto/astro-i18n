@@ -6,6 +6,8 @@ Version 4 has breaking changes. Most of them stop the build with an error that s
 
 The package supports Astro 6.4.6 and Astro 7.
 
+Astro 6 has a bug with `trailingSlash: "always"`. An on-demand file endpoint, for example `/fi/ere.pdf`, gives a 404 in dev and on a server. Astro 6 serves the file only at `/fi/ere.pdf/`. A static build and Astro 7 do not have this bug.
+
 ### Breaking changes
 
 - **The `hreflang` field of a locale is now `lang`.** Change `{ code: "en", hreflang: "en-GB" }` to `{ code: "en", lang: "en-GB" }`. `Locale.use(Astro).hreflang` is now `Locale.use(Astro).lang`.
