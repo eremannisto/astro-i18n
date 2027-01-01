@@ -1,0 +1,41 @@
+---
+import { Locale } from "@mannisto/astro-i18n/runtime"
+
+export const getStaticPaths = () => {
+  return Locale.supported.map((code) => {
+    return {
+      params: {
+        locale: code,
+      },
+    }
+  })
+}
+
+const { code, path } = Locale.use(Astro)
+---
+
+<html lang={code}>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Home</title>
+  </head>
+  <body>
+    <h1 data-testid="title">Home</h1>
+    <p data-testid="path">{path}</p>
+    {Locale.all.map((locale) => (
+      <button data-testid={`switch-${locale.code}`} data-locale={locale.code}>
+        {locale.phrase ?? locale.endonym ?? locale.code}
+      </button>
+    ))}
+    <script>
+      import { Locale } from "@mannisto/astro-i18n/client"
+
+      for (const button of document.querySelectorAll("button[data-locale]")) {
+        button.addEventListener("click", () => {
+          const code = button.getAttribute("data-locale")
+          if (code) Locale.switch(code)
+        })
+      }
+    </script>
+  </body>
+</html>

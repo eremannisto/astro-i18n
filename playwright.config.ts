@@ -22,8 +22,8 @@ const SITES: Site[] = [
     kind: "build",
     testMatch: [
       "root-detection.test.ts",
-      "locale-redirect.test.ts",
-      "locale-cookie.test.ts",
+      "not-found-redirect.test.ts",
+      "cookie-script.test.ts",
       "switcher.test.ts",
     ],
   },
@@ -46,12 +46,18 @@ const SITES: Site[] = [
     testMatch: ["trailing-slash.test.ts"],
   },
   {
+    name: "slash-static-always",
+    fixture: "slash/static-always",
+    kind: "build",
+    testMatch: ["dots.test.ts"],
+  },
+  {
     name: "options-static-prefixed",
     fixture: "options/static-prefixed",
     kind: "build",
     testMatch: ["detection.test.ts"],
   },
-  // In dev, a static site has no root detection page, so LocaleRedirect also handles the root
+  // In dev, the middleware and the injected routes redirect a static site, also at the root
   {
     name: "base-static-prefixed-dev",
     fixture: "base/static-prefixed",

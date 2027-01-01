@@ -3,9 +3,8 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import type { AstroIntegrationLogger } from "astro"
 
-import { NAME } from "../constants"
-import type { LocaleConfig } from "../types"
-import { Language } from "./language"
+import { DEFAULT_TRANSLATIONS, NAME } from "../constants"
+import type { I18nConfig, LocaleConfig } from "../types"
 import { Plurals } from "./plurals"
 
 /**
@@ -61,20 +60,22 @@ export const Translations = {
   /**
    * Returns the absolute path of the translations folder. A relative path starts
    * at the project root, not at the folder where the Astro command runs.
+   * Without the translations option, the folder is "translations" in the Astro srcDir, and
+   * the function returns undefined when that folder does not exist: the site has no translations.
+   * Throws when the folder of the translations option does not exist.
    */
-  directory(translations: string, root: URL): string {
-    return path.resolve(fileURLToPath(root), translations)
-  },
-
-  /**
-   * Returns the folder that version 3.0 used for a relative path: the folder where the
-   * Astro command runs. It returns undefined when the folder from the project root
-   * exists, or when the old folder does not exist.
-   */
-  legacyDirectory(translations: string, root: URL): string | undefined {
-    const current = path.resolve(translations)
-    if (fs.existsSync(Translations.directory(translations, root))) return undefined
-    return fs.existsSync(current) ? current : undefined
+  directory(option: I18nConfig["translations"], root: URL, srcDir: URL): string | undefined {
+    const translations = typeof option === "string" ? option : option?.directory
+    if (translations === undefined) {
+      const directory = path.join(fileURLToPath(srcDir), DEFAULT_TRANSLATIONS)
+      return fs.existsSync(directory) ? directory : undefined
+    }
+    const directory = path.resolve(fileURLToPath(root), translations)
+    if (fs.existsSync(directory)) return directory
+    throw new Error(
+      `${NAME} The translations folder ${directory} does not exist. ` +
+        "Create the folder, or change the translations option."
+    )
   },
 
   /**
@@ -116,8 +117,7 @@ export const Translations = {
       const record = data[locale.code]
       if (!record) continue
       const file = `${locale.code}.json`
-      const language = locale.hreflang ?? locale.code
-      const rules = Language.forIntl(language)
+      const language = locale.lang ?? locale.code
       if (locale.code !== defaultLocale) {
         for (const key of Object.keys(defaults)) {
           if (Object.hasOwn(record, key) || Plurals.isForm(key, groups)) continue
@@ -132,7 +132,7 @@ export const Translations = {
           )
           continue
         }
-        const missing = Plurals.forms(rules)
+        const missing = Plurals.forms(language)
           .map((form) => `${group}.${form}`)
           .filter((key) => !Object.hasOwn(record, key))
         if (missing.length === 0) continue

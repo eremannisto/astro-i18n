@@ -1,16 +1,15 @@
 ---
-import { LocaleCookie, LocaleHreflang } from "@mannisto/astro-i18n/components"
+import { LocaleHreflang } from "@mannisto/astro-i18n/components"
 import { Locale } from "@mannisto/astro-i18n/runtime"
 
-const { code, hreflang, t, format } = Locale.use(Astro)
+const { code, lang, t, format } = Locale.use(Astro)
 ---
 
-<html lang={hreflang}>
+<html lang={lang}>
   <head>
     <meta charset="UTF-8" />
     <title>{t("nav.home")}</title>
-    <LocaleCookie locale={code} />
-    <LocaleHreflang url={Astro.url} site={Astro.site ?? Astro.url.origin} />
+    <LocaleHreflang url={Astro.url} />
   </head>
   <body>
     <h1 data-testid="title">{t("nav.home")}</h1>
@@ -24,7 +23,7 @@ const { code, hreflang, t, format } = Locale.use(Astro)
         {t("nav.about")}
       </a>
     </nav>
-    {Locale.get().map((locale) => (
+    {Locale.all.map((locale) => (
       <button data-testid={`switch-${locale.code}`} data-locale={locale.code}>
         {locale.phrase ?? locale.endonym ?? locale.code}
       </button>

@@ -2,16 +2,24 @@
 import { Locale } from "@mannisto/astro-i18n/runtime"
 
 export interface Props {
-  url: URL
-  site: URL | string
+  /**
+   * The URL of the page. The default is `Astro.url`.
+   */
+  url?: URL
+  /**
+   * The origin of the links, for example "https://example.com".
+   * The default is the Astro site option.
+   */
+  site?: URL | string
   /**
    * The locales that have the page. The default is all locales.
    */
   locales?: string[]
 }
 
-const { url, site, locales } = Astro.props
-const alternates = Locale.hreflang(url, site.toString(), locales)
+const { url = Astro.url, site = Astro.site, locales } = Astro.props
+const isLocalePage = Astro.routePattern.startsWith("/[locale]")
+const alternates = isLocalePage ? Locale.hreflang(url, site, locales) : []
 ---
 
 {alternates.map(({ href, hreflang }) => (

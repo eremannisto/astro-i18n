@@ -1,6 +1,6 @@
 {
   "name": "@mannisto/astro-i18n",
-  "version": "3.1.0",
+  "version": "4.0.0",
   "description": "Locale routing, locale detection and translations for Astro sites.",
   "keywords": [
     "astro",
@@ -32,41 +32,34 @@
       "types": "./dist/client.d.ts",
       "default": "./dist/client.js"
     },
-    "./middleware": {
-      "types": "./dist/middleware.d.ts",
-      "default": "./dist/middleware.js"
+    "./sitemap": {
+      "types": "./dist/sitemap.d.ts",
+      "default": "./dist/sitemap.js"
     },
-    "./routes/detect": {
-      "types": "./dist/routes/detect.d.ts",
-      "default": "./dist/routes/detect.js"
+    "./internal/middleware": {
+      "types": "./dist/internal/middleware.d.ts",
+      "default": "./dist/internal/middleware.js"
     },
-    "./routes/fallback": {
+    "./internal/detect": {
+      "types": "./dist/internal/detect.d.ts",
+      "default": "./dist/internal/detect.js"
+    },
+    "./internal/fallback": {
       "default": "./src/routes/fallback.astro"
+    },
+    "./internal/not-found": {
+      "default": "./src/routes/not-found.astro"
     },
     "./components": {
       "default": "./src/components/index.ts"
     }
   },
-  "typesVersions": {
-    "*": {
-      "runtime": [
-        "./dist/runtime.d.ts"
-      ],
-      "client": [
-        "./dist/client.d.ts"
-      ],
-      "middleware": [
-        "./dist/middleware.d.ts"
-      ],
-      "components": [
-        "./src/components/index.ts"
-      ]
-    }
-  },
   "files": [
+    "CHANGELOG.md",
     "dist",
     "src/components",
-    "src/routes/fallback.astro"
+    "src/routes/fallback.astro",
+    "src/routes/not-found.astro"
   ],
   "scripts": {
     "build": "tsdown",
@@ -88,16 +81,16 @@
   "devDependencies": {
     "@arethetypeswrong/core": "^0.18.5",
     "@astrojs/compiler-rs": "^0.5.3",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",
-    "astro": "^7.5.1",
-    "es-check": "^9.9.2",
-    "node-html-parser": "^9.0.22",
+    "astro": "^7.5.8",
+    "es-check": "^9.10.0",
+    "node-html-parser": "^9.1.0",
     "publint": "^0.3.25",
-    "tsdown": "^0.23.10",
-    "typescript": "^6.0.3",
-    "vite-plus": "^1.10.0",
+    "tsdown": "^0.23.13",
+    "typescript": "^7.1.2",
+    "vite-plus": "^1.12.0",
     "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@10.32.1+sha512.a706938f0e89ac1456b6563eab4edf1d1faf3368d1191fc5c59790e96dc918e4456ab2e67d613de1043d2e8c81f87303e6b40d4ffeca9df15ef1ad567348f2be"

@@ -45,13 +45,12 @@ export default defineConfig({
       ],
       defaultLocale: "en",
       prefixDefaultLocale: false,
-      translations: "./src/translations",
     }),
   ],
 })
 ```
 
-Then [add pages for each language](https://docs.mannisto.io/astro-i18n/setup/add-pages), [add a 404 page](https://docs.mannisto.io/astro-i18n/setup/add-404-page), [translate the text](https://docs.mannisto.io/astro-i18n/setup/translate-text) and [add the cookie and hreflang links](https://docs.mannisto.io/astro-i18n/setup/cookie-and-hreflang).
+Then [add pages for each language](https://docs.mannisto.io/astro-i18n/routing), [add a 404 page](https://docs.mannisto.io/astro-i18n/redirects#404-page), [translate the text](https://docs.mannisto.io/astro-i18n/translations) and [add the hreflang links](https://docs.mannisto.io/astro-i18n/seo). The integration adds the cookie script.
 
 In browser scripts, import `Locale` from `@mannisto/astro-i18n/client`. It has no translations, so the browser gets less code.
 
@@ -59,11 +58,11 @@ In browser scripts, import `Locale` from `@mannisto/astro-i18n/client`. It has n
 
 Read the full documentation at [docs.mannisto.io](https://docs.mannisto.io/astro-i18n/overview):
 
-- [Set up](https://docs.mannisto.io/astro-i18n/setup/add-pages): pages for each language, the 404 page, translations, the cookie and hreflang links
-- Guides: [language switcher](https://docs.mannisto.io/astro-i18n/guides/language-switcher), [detect the language](https://docs.mannisto.io/astro-i18n/guides/detect-language), [numbers and dates](https://docs.mannisto.io/astro-i18n/guides/format-numbers-and-dates), [typed keys](https://docs.mannisto.io/astro-i18n/guides/type-translation-keys) and [sitemap](https://docs.mannisto.io/astro-i18n/guides/sitemap)
-- [How routing works](https://docs.mannisto.io/astro-i18n/concepts/routing), [SEO and redirects](https://docs.mannisto.io/astro-i18n/concepts/seo-and-redirects), [caches and CDNs](https://docs.mannisto.io/astro-i18n/concepts/caching-and-cdns)
-- [Configuration](https://docs.mannisto.io/astro-i18n/reference/configuration), [Locale](https://docs.mannisto.io/astro-i18n/reference/locale) and [components](https://docs.mannisto.io/astro-i18n/reference/components)
-- [Migrate from v2](https://docs.mannisto.io/astro-i18n/migrate-from-v2)
+- [Quick start](https://docs.mannisto.io/astro-i18n/quick-start): a site with two languages
+- Guides: [routing](https://docs.mannisto.io/astro-i18n/routing), [redirects](https://docs.mannisto.io/astro-i18n/redirects), [translations](https://docs.mannisto.io/astro-i18n/translations), [SEO](https://docs.mannisto.io/astro-i18n/seo), [language switcher](https://docs.mannisto.io/astro-i18n/language-switcher), [formatting](https://docs.mannisto.io/astro-i18n/formatting) and [hosting](https://docs.mannisto.io/astro-i18n/hosting)
+- Reference: [configuration](https://docs.mannisto.io/astro-i18n/reference/configuration), [Locale](https://docs.mannisto.io/astro-i18n/reference/locale) and [components](https://docs.mannisto.io/astro-i18n/reference/components)
+- [Migrate to v4](https://docs.mannisto.io/astro-i18n/migration)
+- [Changelog](./CHANGELOG.md): the changes in each version
 
 ## Contributing
 

@@ -8,9 +8,11 @@ import type { ResolvedI18nConfig } from "../../src/types"
 export const Mock = {
   /**
    * Returns the part of the Astro global that `Locale.use` reads.
+   *
+   * @param originPathname - The pathname before a rewrite, for example on the 404 page.
    */
-  astro(pathname: string) {
-    return { url: new URL(`https://example.com${pathname}`) }
+  astro(pathname: string, originPathname?: string) {
+    return { url: new URL(`https://example.com${pathname}`), originPathname }
   },
 
   translations: {
@@ -62,10 +64,16 @@ const defaults: ResolvedI18nConfig = {
   prefixDefaultLocale: true,
   base: "",
   trailingSlash: "ignore",
+  internalRoutes: ["/_server-islands/", "/_actions/"],
+  fileRoutes: [],
+  pageRoutes: [],
   translations: "./src/translations",
   detection: ["cookie"],
-  cookieName: "locale",
-  strictTypes: false,
+  cookie: { name: "locale", maxAge: 31_536_000, enabled: true },
+  site: "https://example.com",
+  format: "directory",
+  dev: false,
+  strictKeys: true,
   detectRoot: true,
 }
 

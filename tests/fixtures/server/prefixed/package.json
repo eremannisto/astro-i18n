@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@astrojs/node": "^11.2.0",
+    "@astrojs/node": "^11.2.3",
     "@mannisto/astro-i18n": "workspace:*",
-    "astro": "^7.5.1"
+    "astro": "^7.5.8"
   }
 }

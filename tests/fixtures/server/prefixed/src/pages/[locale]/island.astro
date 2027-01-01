@@ -1,0 +1,38 @@
+---
+import { Locale } from "@mannisto/astro-i18n/runtime"
+import { actions } from "astro:actions"
+
+import LocaleIsland from "../../components/LocaleIsland.astro"
+
+const { code } = Locale.use(Astro)
+const result = Astro.getActionResult(actions.localeForm)
+---
+
+<html lang={code}>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Island</title>
+  </head>
+  <body>
+    <LocaleIsland server:defer>
+      <p slot="fallback" data-testid="island-fallback">
+        …
+      </p>
+    </LocaleIsland>
+    <form method="POST" action={actions.localeForm}>
+      <button data-testid="form-submit">Send</button>
+    </form>
+    <p data-testid="form-action">{result?.data ?? "none"}</p>
+    <button data-testid="client-submit">Call</button>
+    <p data-testid="client-action">none</p>
+    <script>
+      import { actions } from "astro:actions"
+
+      const output = document.querySelector("[data-testid=client-action]")
+      document.querySelector("[data-testid=client-submit]")?.addEventListener("click", async () => {
+        const { data } = await actions.locale()
+        if (output && data) output.textContent = data
+      })
+    </script>
+  </body>
+</html>

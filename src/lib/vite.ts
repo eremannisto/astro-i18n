@@ -1,7 +1,6 @@
 import type { ResolvedI18nConfig } from "../types"
-import { Script } from "./script"
 
-const NAME = "astro-i18n-virtual"
+const PLUGIN_NAME = "astro-i18n-virtual"
 
 const VIRTUAL_ID = "virtual:astro-i18n/config"
 
@@ -20,7 +19,7 @@ export function createVitePlugin(
   getTranslations: () => Record<string, Record<string, string>>
 ) {
   return {
-    name: NAME,
+    name: PLUGIN_NAME,
 
     resolveId(id: string) {
       return id === VIRTUAL_ID ? RESOLVED_ID : undefined
@@ -30,7 +29,7 @@ export function createVitePlugin(
     load(id: string, options?: { ssr?: boolean }) {
       if (id !== RESOLVED_ID) return undefined
       if (!options?.ssr) {
-        const { translations: _, ...config } = getConfig()
+        const { translations: _translations, pageRoutes: _pageRoutes, ...config } = getConfig()
         return `
           export const config = ${JSON.stringify(config)}
           export const translations = {}
@@ -39,7 +38,6 @@ export function createVitePlugin(
       return `
         export const config = ${JSON.stringify(getConfig())}
         export const translations = ${JSON.stringify(getTranslations())}
-        export const redirectScript = ${JSON.stringify(Script.redirect(getConfig()))}
       `
     },
   }

@@ -1,0 +1,16 @@
+---
+import { Locale } from "@mannisto/astro-i18n/runtime"
+
+const { code } = Locale.use(Astro)
+const { slug } = Astro.params
+---
+
+<html lang={code}>
+  <head>
+    <meta charset="UTF-8" />
+    <title>{slug}</title>
+  </head>
+  <body>
+    <h1 data-testid="title">{slug}</h1>
+  </body>
+</html>

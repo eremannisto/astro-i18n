@@ -9,7 +9,9 @@ test.describe("header detection in a static build, browser in Finnish", () => {
     await expect(page.getByTestId("title")).toHaveText("Etusivu")
   })
 
-  test("opens a path without a prefix in Finnish with LocaleRedirect", async ({ page }) => {
+  test("opens a path without a prefix in Finnish with the script of the 404 page", async ({
+    page,
+  }) => {
     await page.goto("/about?id=12")
     await expect(page).toHaveURL("/fi/about?id=12")
     await expect(page.getByTestId("title")).toHaveText("Tietoa")
@@ -41,8 +43,8 @@ async function cookies(context: BrowserContext) {
   return (await context.cookies()).map((cookie) => `${cookie.name}=${cookie.value}`)
 }
 
-test.describe("cookieName option", () => {
-  test("LocaleCookie stores the locale in the cookie with the option name", async ({
+test.describe("cookie option", () => {
+  test("the cookie script stores the locale in the cookie with the option name", async ({
     page,
     context,
   }) => {

@@ -37,9 +37,9 @@ The folder of a test tells what it checks:
 | Folder | Content |
 |---|---|
 | `tests/unit/` | One module, with mock data. No Astro build and no server. |
-| `tests/types/` | The public types. `strict/` and `loose/` check them with the types that the integration generates, with and without `strictTypes`. |
+| `tests/types/` | The public types. `strict/` and `loose/` check them with the types that the integration generates, with `translations.strict` on and off. |
 | `tests/build/` | The HTML and the files of the fixture builds, and HTTP checks with `fetch`: status codes, redirects and cookies |
-| `tests/e2e/` | Only behavior that needs a browser: the client redirects, the language switcher and `LocaleCookie` |
+| `tests/e2e/` | Only behavior that needs a browser: the client redirects, the language switcher and the cookie script |
 | `tests/package/` | The packed package in a site outside the workspace |
 | `tests/fixtures/` | The sites that the build and e2e tests use |
 | `tests/lib/` | The shared test helpers |
@@ -50,8 +50,8 @@ The fixtures:
 |---|---|
 | `static/`, `server/`, `hybrid/` | One site for each rendering mode, with a `prefixed` and an `unprefixed` version |
 | `base/` | Sites with the Astro `base` option set to `/docs` |
-| `slash/` | Sites with the Astro `trailingSlash` option set to `never` |
-| `options/` | Sites with header detection, a cookie name, an `hreflang` and the `site` option |
+| `slash/` | Sites with other `trailingSlash` and `build.format` options: `never`, `always`, `file` and `preserve` |
+| `options/` | Sites with header detection, a cookie name, a `lang` and the `site` option |
 | `translations/` | The translation files that all sites use |
 | `cli/` | Sites that a test builds or starts itself |
 

@@ -17,7 +17,7 @@ function servers(fixtures: Fixture[]): [Fixture, ServerKind][] {
 }
 
 /**
- * The marker of the client redirect, in the root page of a static build and in `LocaleRedirect`.
+ * The marker of the client redirect, in the root page and the 404 page of a static build.
  */
 const CLIENT_REDIRECT = "window.location.replace("
 
@@ -37,12 +37,38 @@ describe.each(servers(["static/unprefixed", "hybrid/unprefixed", "server/unprefi
       ["/info/contact", undefined, "contact", "Contact"],
       ["/fi/info/contact", undefined, "contact", "Contact"],
       ["/privacy", undefined, "title", "Privacy"],
+      ["/privacy", undefined, "hreflang", "0"],
     ])("renders %s with the cookie %s and the %s %s", async (path, locale, testId, text) => {
       const { status, location, html } = await Site.get(fixture, kind, path, locale)
       expect(status).toBe(200)
       expect(location).toBeNull()
       expect(Html.text(html, testId)).toBe(text)
     })
+
+    it.each([
+      ["/about", "/about"],
+      ["/fi/about", "/fi/about"],
+    ])(
+      "gives %s the public path %s, with a slash for a prerendered page",
+      async (path, publicPath) => {
+        const { html } = await Site.get(fixture, kind, path)
+        const slash = fixture === "static/unprefixed" ? "/" : ""
+        expect(Html.text(html, "path")).toBe(publicPath + slash)
+      }
+    )
+
+    it.each(["/about", "/about/", "/fi/about", "/fi/about/"])(
+      "renders on %s the hreflang links in the form of the public path",
+      async (path) => {
+        const { html } = await Site.get(fixture, kind, path)
+        const end = fixture === "static/unprefixed" ? "/" : path.endsWith("/") ? "/" : ""
+        expect(Html.hreflang(html)).toEqual([
+          `en https://example.com/about${end}`,
+          `fi https://example.com/fi/about${end}`,
+          `x-default https://example.com/about${end}`,
+        ])
+      }
+    )
 
     it.each(["/en/", "/en/about", "/de/about", "/banana", "/fi/banana"])(
       "renders the 404 page for %s",
@@ -63,9 +89,21 @@ describe.each(servers(["static/unprefixed", "hybrid/unprefixed", "server/unprefi
       expect(Html.attribute(html, "about", "href")).toBe(about)
     })
 
+    it.each(["/privacy", "/fi/banana"])(
+      "renders no hreflang links on %s, a page outside the [locale] folder or the 404 page",
+      async (path) => {
+        const { html } = await Site.get(fixture, kind, path)
+        expect(Html.hreflang(html)).toEqual([])
+      }
+    )
+
     it.each(["/", "/fi/"])("renders hreflang links on %s", async (path) => {
       const { html } = await Site.get(fixture, kind, path)
-      expect(Html.hreflang(html)).toEqual(["en /", "fi /fi/", "x-default /"])
+      expect(Html.hreflang(html)).toEqual([
+        "en https://example.com/",
+        "fi https://example.com/fi/",
+        "x-default https://example.com/",
+      ])
     })
   }
 )
@@ -112,9 +150,21 @@ describe.each(servers(["static/prefixed", "hybrid/prefixed", "server/prefixed"])
       expect(Html.attribute(html, "about", "href")).toBe(about)
     })
 
+    it.each(["/privacy", "/fi/banana"])(
+      "renders no hreflang links on %s, a page outside the [locale] folder or the 404 page",
+      async (path) => {
+        const { html } = await Site.get(fixture, kind, path)
+        expect(Html.hreflang(html)).toEqual([])
+      }
+    )
+
     it.each(["/en/", "/fi/"])("renders hreflang links on %s", async (path) => {
       const { html } = await Site.get(fixture, kind, path)
-      expect(Html.hreflang(html)).toEqual(["en /en/", "fi /fi/", "x-default /en/"])
+      expect(Html.hreflang(html)).toEqual([
+        "en https://example.com/en/",
+        "fi https://example.com/fi/",
+        "x-default https://example.com/en/",
+      ])
     })
   }
 )
@@ -164,13 +214,40 @@ describe.each(servers(["hybrid/prefixed", "server/prefixed"]))(
   }
 )
 
-describe.each(KINDS)("prefixDefaultLocale: true, static/prefixed %s", (kind) => {
+describe("prefixDefaultLocale: true, static/prefixed", () => {
   it.each(["/", "/about", "/banana"])(
-    "gives the browser the client redirect for %s",
+    "gives the browser the client redirect for %s in the build",
     async (path) => {
-      const { location, html } = await Site.get("static/prefixed", kind, path)
+      const { location, html } = await Site.get("static/prefixed", "build", path)
       expect(location).toBeNull()
       expect(html).toContain(CLIENT_REDIRECT)
     }
   )
+
+  it.each([
+    ["/", "fi", "/fi/"],
+    ["/about", "fi", "/fi/about"],
+    ["/banana", undefined, "/en/banana"],
+  ])("redirects %s with the cookie %s to %s on the dev server", async (path, locale, target) => {
+    const { status, location } = await Site.get("static/prefixed", "dev", path, locale)
+    expect(status).toBe(302)
+    expect(location).toBe(target)
+  })
+})
+
+/**
+ * The marker of the cookie script that the integration adds to each page.
+ */
+const COOKIE_SCRIPT = "document.cookie = options.name"
+
+describe.each(KINDS)("cookie script, %s", (kind) => {
+  it.each([
+    ["static/prefixed", "/fi/about", true],
+    ["hybrid/prefixed", "/fi/about", true],
+    ["static/unprefixed", "/fi/about", false],
+    ["server/unprefixed", "/fi/about", false],
+  ] as const)("in %s, the page %s has the cookie script: %s", async (fixture, path, added) => {
+    const { html } = await Site.get(fixture, kind, path)
+    expect(html.includes(COOKIE_SCRIPT)).toBe(added)
+  })
 })

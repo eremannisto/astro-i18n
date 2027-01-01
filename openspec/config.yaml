@@ -1,0 +1,49 @@
+schema: spec-driven
+skillsScope: project
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+context: |
+  Writing:
+  - Write all artifacts, docs, code comments and error messages in ASD-STE100 Simplified Technical English.
+  - Use approved STE words with one meaning for each word. Technical names and technical verbs are allowed.
+  - Procedural sentences have max 20 words. Descriptive sentences have max 25 words.
+  - Use the active voice and simple tenses. Do not use -ing verb forms, except in technical names.
+  - Write one instruction per sentence, in the imperative. Write warnings before the related instruction.
+  - Never use the middle dot as a divider between items.
+  Code:
+  - Use full words in names. Do not use abbreviations such as e, el, btn, cfg or opts.
+  - Group related functions in one namespace object and call them as Namespace.method().
+  - Write JSDoc for each public method.
+  - Prefer readable code to clever code. Do not use hacks. Remove unused code and files.
+  - Before you add a code comment, try to make the code simpler.
+  - Never hard-code a port in tests or scripts. Get a free port at run time.
+  - Run browsers only in headless mode. Never suggest Microsoft Edge.
+  Commits:
+  - Commit and push only when the user asks.
+  - Make small, logical commits with the prefixes Feat:, Fix: and Chore:.
+  - Never add Claude attribution or Co-Authored-By lines to commits, pull requests or release notes.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

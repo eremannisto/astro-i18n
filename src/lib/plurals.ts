@@ -35,7 +35,7 @@ export const Plurals = {
   /**
    * Returns the plural forms that a language uses, for example ["one", "other"] for "en".
    */
-  forms(language: string | undefined): string[] {
+  forms(language: string): string[] {
     const forms: string[] = new Intl.PluralRules(language).resolvedOptions().pluralCategories
     return FORMS.filter((form) => forms.includes(form))
   },

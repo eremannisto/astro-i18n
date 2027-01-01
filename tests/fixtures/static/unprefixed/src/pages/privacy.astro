@@ -1,9 +1,16 @@
+---
+import { LocaleHreflang } from "@mannisto/astro-i18n/components"
+import { Locale } from "@mannisto/astro-i18n/runtime"
+---
+
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <LocaleHreflang url={Astro.url} />
     <title>Privacy</title>
   </head>
   <body>
     <h1 data-testid="title">Privacy</h1>
+    <p data-testid="hreflang">{Locale.hreflang(Astro.url).length}</p>
   </body>
 </html>

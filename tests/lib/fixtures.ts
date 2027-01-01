@@ -24,7 +24,12 @@ export const FIXTURES = {
   "base/server-prefixed": "server",
   "base/hybrid-unprefixed": "hybrid",
   "slash/static-prefixed": "static",
+  "slash/static-always": "static",
+  "slash/static-file": "static",
+  "slash/static-preserve": "static",
   "slash/server-unprefixed": "server",
+  "slash/server-always": "server",
+  "slash/hybrid-always": "hybrid",
   "options/static-prefixed": "static",
   "options/server-prefixed": "server",
 } as const

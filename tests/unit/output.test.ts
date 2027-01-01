@@ -112,9 +112,10 @@ describe("Output.writeDetectPage", () => {
     expect(open({ base: "/</script>" })).toBe("/</script>/en/")
   })
 
-  it("reads the cookie with the cookieName option", () => {
-    expect(open({ cookieName: "language" }, "locale=en; language=fi")).toBe("/fi/")
-    expect(open({ cookieName: "language" }, "locale=fi")).toBe("/en/")
+  it("reads the cookie with the name of the cookie option", () => {
+    const cookie = { ...Virtual.defaults.cookie, name: "language" }
+    expect(open({ cookie }, "locale=en; language=fi")).toBe("/fi/")
+    expect(open({ cookie }, "locale=fi")).toBe("/en/")
   })
 
   it("does not read the languages of the browser without header detection", () => {
@@ -140,9 +141,9 @@ describe("Output.writeDetectPage", () => {
 /**
  * Writes the page and returns its HTML.
  */
-function page(config: Partial<ResolvedI18nConfig>, site?: string) {
+function page(config: Partial<ResolvedI18nConfig>) {
   const { folder, url } = output()
-  Output.writeDetectPage(url, { ...Virtual.defaults, ...config }, site)
+  Output.writeDetectPage(url, { ...Virtual.defaults, site: undefined, ...config })
   return Files.read(folder, "index.html")
 }
 
@@ -150,7 +151,7 @@ describe("Output.writeDetectPage content", () => {
   it("has the language of the default locale and a title with the locale names", () => {
     const html = page({
       locales: [
-        { code: "en", hreflang: "en-GB" },
+        { code: "en", lang: "en-GB" },
         { code: "fi", endonym: "Suomi" },
       ],
     })
@@ -178,12 +179,33 @@ describe("Output.writeDetectPage content", () => {
     [["cookie"], "https://example.com/en/"],
     [["cookie", "header"], "https://example.com/"],
   ] as const)("with %j, has hreflang links and x-default to %s", (detection, xDefault) => {
-    const html = page({ detection: [...detection] }, "https://example.com")
+    const html = page({ detection: [...detection], site: "https://example.com" })
     expect(html).toContain('<link rel="alternate" href="https://example.com/en/" hreflang="en" />')
     expect(html).toContain('<link rel="alternate" href="https://example.com/fi/" hreflang="fi" />')
     expect(html).toContain(`<link rel="alternate" href="${xDefault}" hreflang="x-default" />`)
   })
 })
+
+/**
+ * The file routes of a site with /rss.xml and /[locale]/ere.pdf, as Astro gives them.
+ */
+const FILE_ROUTES = [/^\/rss\.xml$/.source, /^\/([^/]+?)\/ere\.pdf$/.source]
+
+/**
+ * Runs the redirect script at a path and returns the URL that it opens, or "" for no redirect.
+ */
+function redirectFrom(pathname: string, config: Partial<ResolvedI18nConfig>): string {
+  const resolved = { ...Virtual.defaults, prefixDefaultLocale: true, ...config }
+  let opened = ""
+  vm.runInNewContext(Script.redirect(resolved), {
+    document: { cookie: "" },
+    navigator: { languages: [] },
+    window: {
+      location: { pathname, search: "", hash: "", replace: (href: string) => (opened = href) },
+    },
+  })
+  return opened
+}
 
 describe("redirect script and the trailingSlash option", () => {
   it.each([
@@ -192,21 +214,24 @@ describe("redirect script and the trailingSlash option", () => {
     ["never", "/about/", "/en/about"],
     ["never", "/", "/en"],
     ["ignore", "/about", "/en/about"],
-    ["always", "/rss.xml", "/en/rss.xml"],
+    ["always", "/blog/v4.0", "/en/blog/v4.0/"],
+    ["never", "/blog/v4.0/", "/en/blog/v4.0"],
+    ["always", "/ere.pdf", "/en/ere.pdf"],
+    ["ignore", "/ere.pdf/", "/en/ere.pdf"],
+    ["always", "/favicon.ico", "/en/favicon.ico/"],
   ] as const)(
     "with %s, opens %s as %s, the same as Paths.slash",
     (trailingSlash, pathname, target) => {
-      const resolved = { ...Virtual.defaults, prefixDefaultLocale: true, trailingSlash }
-      let opened = ""
-      vm.runInNewContext(Script.redirect(resolved), {
-        document: { cookie: "" },
-        navigator: { languages: [] },
-        window: {
-          location: { pathname, search: "", hash: "", replace: (href: string) => (opened = href) },
-        },
-      })
-      expect(opened).toBe(target)
-      expect(Paths.slash(`/en${pathname}`, trailingSlash)).toBe(target)
+      const config = { trailingSlash, fileRoutes: FILE_ROUTES }
+      expect(redirectFrom(pathname, config)).toBe(target)
+      expect(Paths.slash({ ...Virtual.defaults, ...config }, `/en${pathname}`)).toBe(target)
+    }
+  )
+
+  it.each(["/rss.xml/", "/rss.xml"])(
+    "does not open %s in a locale, because a file route matches it",
+    (pathname) => {
+      expect(redirectFrom(pathname, { fileRoutes: FILE_ROUTES })).toBe("")
     }
   )
 })
@@ -217,12 +242,74 @@ describe("redirect script and Detection.match", () => {
     expect(open(config, "", undefined, languages)).toBe(`/${expected ?? "en"}/`)
   })
 
-  it("matches the hreflang of a locale, as Detection.match does", () => {
+  it("matches the lang of a locale, as Detection.match does", () => {
     const locales = [
-      { code: "uk", hreflang: "en-GB" },
-      { code: "suomi", hreflang: "fi" },
+      { code: "uk", lang: "en-GB" },
+      { code: "suomi", lang: "fi" },
     ]
     const config = { locales, detection: ["header" as const] }
     expect(open(config, "", undefined, ["fi-FI"])).toBe("/suomi/")
+  })
+})
+
+describe("Output.addRedirectScript", () => {
+  it("adds the redirect script at the end of the head of 404.html", () => {
+    const { folder, url } = output()
+    Files.write(folder, "404.html", "<html><head><title>404</title></head><body></body></html>")
+    expect(Output.addRedirectScript(url, Virtual.defaults)).toBe(true)
+    expect(Files.read(folder, "404.html")).toBe(
+      `<html><head><title>404</title><script>${Script.redirect(Virtual.defaults)}</script></head><body></body></html>`
+    )
+  })
+
+  it.each([
+    ["without 404.html", {}],
+    ["for a 404.html without a head element", { "404.html": "<h1>404</h1>" }],
+  ])("returns false %s", (_, files) => {
+    const folder = Files.folder(files)
+    expect(Output.addRedirectScript(pathToFileURL(`${folder}/`), Virtual.defaults)).toBe(false)
+  })
+})
+
+/**
+ * Runs the cookie script at a path and returns the cookie that it writes, or "" for no cookie.
+ */
+function cookieAt(pathname: string, config: Partial<ResolvedI18nConfig> = {}, protocol = "https:") {
+  const document = { cookie: "" }
+  vm.runInNewContext(Script.cookie({ ...Virtual.defaults, ...config }), {
+    document,
+    window: { location: { pathname, protocol } },
+  })
+  return document.cookie
+}
+
+describe("Script.cookie", () => {
+  it.each([
+    ["/fi/about", "fi"],
+    ["/en/", "en"],
+    ["/fi", "fi"],
+  ])("stores the locale of %s", (pathname, code) => {
+    expect(cookieAt(pathname)).toBe(
+      `locale=${code}; path=/; SameSite=Lax; Max-Age=${Virtual.defaults.cookie.maxAge}; Secure`
+    )
+  })
+
+  it.each(["/", "/about", "/de/about", "/finnish/"])(
+    "does not change the cookie for %s, which has no locale prefix",
+    (pathname) => {
+      expect(cookieAt(pathname)).toBe("")
+    }
+  )
+
+  it("reads the locale after the base", () => {
+    expect(cookieAt("/docs/fi/about", { base: "/docs" })).toMatch(/^locale=fi;/)
+    expect(cookieAt("/fi/about", { base: "/docs" })).toBe("")
+  })
+
+  it("uses the name and the lifetime of the cookie option, without Secure on HTTP", () => {
+    const cookie = { name: "language", maxAge: 60, enabled: true }
+    expect(cookieAt("/fi/", { cookie }, "http:")).toBe(
+      "language=fi; path=/; SameSite=Lax; Max-Age=60"
+    )
   })
 })

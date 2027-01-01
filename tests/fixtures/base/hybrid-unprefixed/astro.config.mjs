@@ -3,6 +3,7 @@ import i18n from "@mannisto/astro-i18n"
 import { defineConfig } from "astro/config"
 
 export default defineConfig({
+  site: "https://example.com",
   base: "/docs",
   output: "static",
   adapter: node({ mode: "standalone" }),

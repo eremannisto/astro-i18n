@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { COOKIE_AGE } from "../../src/constants"
 import type { ResolvedI18nConfig } from "../../src/types"
 import { Virtual } from "../lib/unit"
 
@@ -41,19 +40,35 @@ describe("detect route", () => {
     expect(response.headers.get("location")).toBe(`/${locale}/`)
     expect(set).toHaveBeenCalledWith("locale", locale, {
       path: "/",
-      maxAge: COOKIE_AGE,
+      maxAge: Virtual.defaults.cookie.maxAge,
       sameSite: "lax",
+      secure: true,
     })
   })
 
-  it("stores the locale in the cookie with the cookieName option", async () => {
-    const { set } = await request("/", "fi", { config: { cookieName: "language" } })
-    expect(set).toHaveBeenCalledWith("language", "fi", expect.anything())
+  it("stores the locale with the name and the lifetime of the cookie option", async () => {
+    const cookie = { name: "language", maxAge: 60, enabled: true }
+    const { set } = await request("/", "fi", { config: { cookie } })
+    expect(set).toHaveBeenCalledWith("language", "fi", expect.objectContaining({ maxAge: 60 }))
   })
 
-  it("sets no cookie when the detection does not read the cookie", async () => {
+  it("sets a cookie without Secure on HTTP", async () => {
+    const GET = await Virtual.detect()
+    const set = vi.fn()
+    const url = new URL("http://localhost:4321/")
+    await GET({
+      url,
+      request: new Request(url),
+      cookies: { get: () => undefined, set },
+      redirect: (location: string, status: number) =>
+        new Response(null, { status, headers: { location } }),
+    } as never)
+    expect(set).toHaveBeenCalledWith("locale", "en", expect.objectContaining({ secure: false }))
+  })
+
+  it("sets no cookie when the cookie has no effect", async () => {
     const { set } = await request("/", undefined, {
-      config: { detection: ["header"] },
+      config: { detection: ["header"], cookie: { ...Virtual.defaults.cookie, enabled: false } },
       acceptLanguage: "fi",
     })
     expect(set).not.toHaveBeenCalled()

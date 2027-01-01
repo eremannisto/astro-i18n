@@ -1,0 +1,14 @@
+---
+import { Locale } from "@mannisto/astro-i18n/runtime"
+
+export const getStaticPaths = () => Locale.supported.map((locale) => ({ params: { locale } }))
+---
+
+<html lang={Locale.use(Astro).lang}>
+  <head>
+    <title>Home</title>
+  </head>
+  <body>
+    <h1>Home</h1>
+  </body>
+</html>

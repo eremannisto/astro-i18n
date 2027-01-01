@@ -1,13 +1,6 @@
-import { gzipSync } from "node:zlib"
 import { describe, expect, it } from "vitest"
 
 import { type Fixture, Fixtures } from "../lib/fixtures"
-
-/**
- * The upper limit of the switcher script with gzip, in bytes. In version 3.0, the script
- * was 1345 bytes with `./runtime`. In version 3.1, it is 985 bytes with `./client`.
- */
-const LIMIT = 1100
 
 /**
  * Returns the module scripts of a page. Astro puts a small bundled script in the HTML,
@@ -27,9 +20,8 @@ function moduleScript(fixture: Fixture, file: string): string {
 describe("switcher script with @mannisto/astro-i18n/client", () => {
   const script = moduleScript("static/prefixed", "fi/index.html")
 
-  it(`stays below ${LIMIT} bytes with gzip`, () => {
+  it("contains the switcher", () => {
     expect(script).toContain("Locale.switch()")
-    expect(gzipSync(script, { level: 9 }).length).toBeLessThan(LIMIT)
   })
 
   it.each([

@@ -6,7 +6,7 @@ import { type Fixture, FIXTURES, Fixtures } from "./fixtures"
  */
 export type ServerKind = "build" | "dev"
 
-export type ServerCommand = {
+type ServerCommand = {
   command: string
   args: string[]
   cwd: string

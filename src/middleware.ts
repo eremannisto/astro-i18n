@@ -2,7 +2,7 @@ import type { APIContext, MiddlewareNext } from "astro"
 import { defineMiddleware } from "astro/middleware"
 import { config } from "virtual:astro-i18n/config"
 
-import { FALLBACK_PATTERN } from "./constants"
+import { FALLBACK_PATTERN, FILE_EXTENSION, LOCALE_PATTERN } from "./constants"
 import { Detection } from "./lib/detection"
 import { Paths } from "./lib/paths"
 import type { LocaleConfig } from "./types"
@@ -14,34 +14,68 @@ const codes = new Set(config.locales.map((localeConfig: LocaleConfig) => localeC
  * The 404 route and the fallback route also get locale paths, so they are not root routes.
  */
 function isRootRoute(pattern: string): boolean {
-  return !pattern.startsWith("/[locale]") && pattern !== "/404" && pattern !== FALLBACK_PATTERN
+  return !pattern.startsWith(LOCALE_PATTERN) && pattern !== "/404" && pattern !== FALLBACK_PATTERN
 }
 
 /**
  * Returns a path with a locale prefix and the Astro base: /about becomes /docs/fi/about.
  */
-function prefixedPath(locale: string, path: string): string {
-  return Paths.slash(Paths.add(`/${locale}${path}`, config.base), config.trailingSlash)
+function prefixedPath(code: string, path: string): string {
+  return Paths.slash(config, Paths.add(`/${code}${path}`, config.base))
+}
+
+/**
+ * Returns true for a path that needs a slash at the end with trailingSlash "always", but that
+ * Astro does not redirect: its last segment has a dot, for example /fi/blog/v4.0. Astro treats
+ * the dot as a file extension, but its router matches the page only with the slash. A path
+ * of a file route, for example /fi/ere.pdf, never needs the slash.
+ */
+function needsSlash(path: string): boolean {
+  if (config.trailingSlash !== "always" || !FILE_EXTENSION.test(path)) return false
+  if (Paths.isFile(config, path)) return false
+  const page = `${path}/`
+  return isPage(page) || (!config.prefixDefaultLocale && isPage(`/${config.defaultLocale}${page}`))
+}
+
+/**
+ * Returns true when a page of the site has the path: a page outside the [locale] folder, or a
+ * page in it when the first segment of the path is a locale code.
+ */
+function isPage(path: string): boolean {
+  const locale = codes.has(path.split("/")[1])
+  return Paths.routes(config, path).some((route) => route.shared || locale)
+}
+
+/**
+ * Sends the request to the same URL with a slash at the end of the path, the same as Astro does
+ * for a path without a dot. A GET request gets a 301. Other methods get a 308, which keeps
+ * the method and the body.
+ */
+function addSlash(context: APIContext) {
+  const status = context.request.method === "GET" ? 301 : 308
+  return context.redirect(`${context.url.pathname}/${context.url.search}`, status)
 }
 
 export const onRequest = defineMiddleware((context, next) => {
   // Prerendered pages render at build time with their /[locale] path
-  if (context.isPrerendered && !import.meta.env.DEV) return next()
+  if (context.isPrerendered && !config.dev) return next()
 
   // A rewrite from this middleware runs the middleware again
   if (context.locals.i18nRewrite) return next()
 
   const path = Paths.strip(context.url.pathname, config.base)
+  if (needsSlash(path)) return addSlash(context)
   if (isRootRoute(context.routePattern)) return next()
 
   const locale = path.split("/")[1]
 
   if (config.prefixDefaultLocale) {
-    return codes.has(locale) ? render(context, next) : redirect(context, path)
+    if (codes.has(locale)) return render(context, next)
+    return Paths.isFile(config, path) ? notFound(context) : redirect(context, path)
   }
 
   if (locale === config.defaultLocale) return notFound(context)
-  return codes.has(locale) ? render(context, next) : rewrite(context, path)
+  return codes.has(locale) ? render(context, next) : rewrite(context, next, path)
 })
 
 /**
@@ -54,21 +88,25 @@ function render(context: APIContext, next: MiddlewareNext) {
 /**
  * prefixDefaultLocale: true. Sends a path without a locale prefix to the detected
  * locale or to the default locale: /about?id=12 becomes /en/about?id=12.
+ * A GET or HEAD request gets a 302. Other methods get a 307, which keeps the method
+ * and the body.
  */
 function redirect(context: APIContext, path: string) {
   const { code } = Detection.locale(context.cookies, context.request)
   const target = prefixedPath(code, path) + context.url.search
-  return Detection.redirect(context.redirect(target, 302))
+  const status = ["GET", "HEAD"].includes(context.request.method) ? 302 : 307
+  return Detection.redirect(context.redirect(target, status))
 }
 
 /**
  * prefixDefaultLocale: false. Renders the default locale page for a path
  * without a locale prefix: /about?id=12 shows /en/about?id=12.
+ * The rewrite with next() keeps the Actions of a form: after `context.rewrite()`,
+ * Astro does not run them.
  */
-async function rewrite(context: APIContext, path: string) {
-  context.locals.i18nRewrite = true
+async function rewrite(context: APIContext, next: MiddlewareNext, path: string) {
   const target = prefixedPath(config.defaultLocale, path) + context.url.search
-  const response = await context.rewrite(target).catch(() => null)
+  const response = await next(target).catch(() => null)
   if (!response || isEmptyNotFound(response)) return notFound(context)
   return response
 }
@@ -83,8 +121,8 @@ function isEmptyNotFound(response: Response): boolean {
 }
 
 /**
- * Renders the 404 page with a rewrite. In production, a prerendered 404 page
- * cannot be a rewrite target. Then an empty 404 makes Astro serve the 404 page.
+ * Renders the 404 page with a rewrite. When the site has no 404 page, the rewrite fails,
+ * and an empty 404 makes Astro show its default 404 page.
  */
 async function notFound(context: APIContext) {
   context.locals.i18nRewrite = true

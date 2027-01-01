@@ -4,13 +4,13 @@ import type { LocaleCode, LocaleInstance, TranslationKey } from "../../../src/in
 import { Locale } from "../../../src/lib/locale"
 
 // register.d.ts is the file that the integration generates for the locales en and fi,
-// without the strictTypes option. Code that compiles with version 3.0 must compile here.
+// with translations: { strict: false }.
 
-describe("generated types with strictTypes: false", () => {
-  it("keeps LocaleCode a string, so code that adds or compares strings compiles", () => {
-    expectTypeOf<LocaleCode>().toEqualTypeOf<string>()
-    expectTypeOf(Locale.supported).toEqualTypeOf<string[]>()
-    expectTypeOf<ReturnType<typeof Locale.fromURL>>().toEqualTypeOf<string>()
+describe("generated types with translations: { strict: false }", () => {
+  it("still makes LocaleCode a union of the locale codes", () => {
+    expectTypeOf<LocaleCode>().toEqualTypeOf<"en" | "fi">()
+    expectTypeOf(Locale.supported).toEqualTypeOf<("en" | "fi")[]>()
+    expectTypeOf<ReturnType<typeof Locale.fromURL>>().toEqualTypeOf<"en" | "fi">()
   })
 
   it("accepts the known keys and the plural groups in t()", () => {
@@ -21,6 +21,11 @@ describe("generated types with strictTypes: false", () => {
   it("accepts a key of type string, for example a template string", () => {
     expectTypeOf<LocaleInstance["t"]>().toBeCallableWith(`nav.${String(Date.now())}`)
     expectTypeOf<string>().toExtend<TranslationKey>()
+  })
+
+  it("does not check the placeholder values", () => {
+    expectTypeOf<LocaleInstance["t"]>().toBeCallableWith("hello")
+    expectTypeOf<LocaleInstance["t"]>().toBeCallableWith("hello", { user: "Ada" })
   })
 
   it("keeps the known keys in the type, so the editor can complete them", () => {

@@ -1,45 +1,75 @@
-import { NAME } from "../constants"
+import { COOKIE_AGE, NAME } from "../constants"
 import type { I18nConfig, ResolvedI18nConfig } from "../types"
 import { Language } from "./language"
 
+/**
+ * The facts of the Astro project that the resolved configuration depends on.
+ */
+type Project = {
+  /**
+   * The Astro base, for example "/docs/". The default is "/".
+   */
+  base?: string
+  /**
+   * The Astro trailingSlash option. The default is "ignore".
+   */
+  trailingSlash?: ResolvedI18nConfig["trailingSlash"]
+  /**
+   * The Astro serverIslands.routePrefix option. The default is "/_server-islands/".
+   */
+  serverIslandPrefix?: string
+  /**
+   * The path of the translations folder from the project root. Undefined when the site
+   * has no translations.
+   */
+  translations?: string
+  /**
+   * True when the site has its own root page, for example src/pages/index.astro.
+   */
+  hasRootPage?: boolean
+  /**
+   * The Astro site option, for example "https://example.com".
+   */
+  site?: string
+  /**
+   * The Astro build.format option. The default is "directory".
+   */
+  format?: ResolvedI18nConfig["format"]
+  /**
+   * True when the Astro command is "dev".
+   */
+  dev?: boolean
+}
+
 export const Config = {
   /**
-   * Returns the warnings of a configuration that works, but gives a result that is not
-   * correct. A locale code that is not a valid BCP 47 language tag gives invalid hreflang
-   * links. Version 4 will make this an error.
+   * Adds the defaults and the facts of the Astro project to the user configuration.
    */
-  warnings(config: I18nConfig): string[] {
-    return config.locales
-      .filter((locale) => locale.code && locale.hreflang === undefined)
-      .filter((locale) => !Language.isValid(locale.code))
-      .map(
-        (locale) =>
-          `Locale code "${locale.code}" is not a valid BCP 47 language tag, so its hreflang ` +
-          `links are not valid. Use a code such as "en", "fi" or "en-US". To keep the code in ` +
-          `the URLs, add a valid hreflang, for example { code: "${locale.code}", hreflang: "en" }.`
-      )
-  },
-
-  /**
-   * Adds the defaults to the user configuration. The base and the trailing slash
-   * are the Astro options, for example "/docs/" and "always".
-   */
-  resolve(
-    config: I18nConfig,
-    base = "/",
-    trailingSlash: ResolvedI18nConfig["trailingSlash"] = "ignore"
-  ): ResolvedI18nConfig {
+  resolve(config: I18nConfig, project: Project = {}): ResolvedI18nConfig {
+    const prefixDefaultLocale = config.prefixDefaultLocale ?? false
+    const detection = config.detection ?? ["cookie"]
+    const strict = typeof config.translations === "object" ? config.translations.strict : undefined
     return {
       locales: config.locales,
       defaultLocale: config.defaultLocale ?? config.locales[0].code,
-      prefixDefaultLocale: config.prefixDefaultLocale ?? false,
-      base: base.replace(/\/+$/, ""),
-      trailingSlash,
-      translations: config.translations,
-      detection: config.detection ?? ["cookie"],
-      cookieName: config.cookieName ?? "locale",
-      strictTypes: config.strictTypes ?? false,
-      detectRoot: false,
+      prefixDefaultLocale,
+      base: (project.base ?? "/").replace(/\/+$/, ""),
+      trailingSlash: project.trailingSlash ?? "ignore",
+      internalRoutes: [project.serverIslandPrefix ?? "/_server-islands/", "/_actions/"],
+      fileRoutes: [],
+      pageRoutes: [],
+      translations: project.translations,
+      detection,
+      cookie: {
+        name: config.cookie?.name ?? "locale",
+        maxAge: config.cookie?.maxAge ?? COOKIE_AGE,
+        enabled: prefixDefaultLocale && detection.includes("cookie"),
+      },
+      site: project.site,
+      format: project.format ?? "directory",
+      dev: project.dev ?? false,
+      strictKeys: strict ?? true,
+      detectRoot: prefixDefaultLocale && !project.hasRootPage,
     }
   },
 
@@ -62,10 +92,25 @@ export const Config = {
         )
       }
 
-      if (locale.hreflang !== undefined && !Language.isValid(locale.hreflang)) {
+      if ("hreflang" in locale) {
         throw new Error(
-          `${NAME} Locale "${locale.code}" has the hreflang "${locale.hreflang}", ` +
+          `${NAME} Locale "${locale.code}" has the field "hreflang". Version 4 renamed it to ` +
+            `"lang". Change it to { code: "${locale.code}", lang: "${String(locale.hreflang)}" }.`
+        )
+      }
+
+      if (locale.lang !== undefined && !Language.isValid(locale.lang)) {
+        throw new Error(
+          `${NAME} Locale "${locale.code}" has the lang "${locale.lang}", ` +
             'which is not a valid BCP 47 language tag. Use a tag such as "en-GB".'
+        )
+      }
+
+      if (locale.lang === undefined && !Language.isValid(locale.code)) {
+        throw new Error(
+          `${NAME} Locale code "${locale.code}" is not a valid BCP 47 language tag. The hreflang ` +
+            "links and the lang attribute need a valid tag. Use a valid tag as the code, for " +
+            `example "en" or "en-US", or add a valid lang, for example { code: "${locale.code}", lang: "en" }.`
         )
       }
 
@@ -86,10 +131,34 @@ export const Config = {
       throw new Error(`${NAME} defaultLocale "${config.defaultLocale}" not found in locales.`)
     }
 
-    if (config.cookieName !== undefined && !/^[\w-]+$/.test(config.cookieName)) {
+    if ("strictTypes" in config) {
+      const strict = String(config.strictTypes)
       throw new Error(
-        `${NAME} The cookieName "${config.cookieName}" is not a valid cookie name. ` +
+        `${NAME} Version 4 moved the strictTypes option into the translations option. ` +
+          `Change it to translations: { strict: ${strict} }.`
+      )
+    }
+
+    if ("cookieName" in config) {
+      const name = JSON.stringify(String(config.cookieName))
+      throw new Error(
+        `${NAME} Version 4 moved the cookieName option into the cookie option. ` +
+          `Change it to cookie: { name: ${name} }.`
+      )
+    }
+
+    const { name, maxAge } = config.cookie ?? {}
+    if (name !== undefined && !/^[\w-]+$/.test(name)) {
+      throw new Error(
+        `${NAME} The cookie name "${name}" is not a valid cookie name. ` +
           "Use letters, numbers, hyphens and underscores."
+      )
+    }
+
+    if (maxAge !== undefined && !(Number.isInteger(maxAge) && maxAge > 0)) {
+      throw new Error(
+        `${NAME} The cookie maxAge "${String(maxAge)}" is not valid. ` +
+          "Use a number of seconds that is an integer and more than 0."
       )
     }
 

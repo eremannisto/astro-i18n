@@ -6,14 +6,14 @@ export default defineConfig({
   integrations: [
     i18n({
       locales: [
-        { code: "en", name: "English", endonym: "English", hreflang: "en-GB" },
+        { code: "en", name: "English", endonym: "English", lang: "en-GB" },
         { code: "fi", name: "Finnish", endonym: "Suomi", phrase: "Suomeksi" },
       ],
       defaultLocale: "en",
       prefixDefaultLocale: true,
       translations: "../../translations",
       detection: ["cookie", "header"],
-      cookieName: "language",
+      cookie: { name: "language", maxAge: 86_400 },
     }),
   ],
 })

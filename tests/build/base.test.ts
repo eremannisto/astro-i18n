@@ -35,13 +35,21 @@ describe("base with prefixDefaultLocale: true", () => {
   it("adds the base to links and hreflang links", async () => {
     const { html } = await Site.get(FIXTURE, "build", "/docs/fi/")
     expect(Html.attribute(html, "about", "href")).toBe("/docs/fi/about")
-    expect(Html.hreflang(html)).toEqual(["en /docs/en/", "fi /docs/fi/", "x-default /docs/en/"])
+    expect(Html.hreflang(html)).toEqual([
+      "en https://example.com/docs/en/",
+      "fi https://example.com/docs/fi/",
+      "x-default https://example.com/docs/en/",
+    ])
   })
 
   it("adds the base to the links of a static build", () => {
     const html = Fixtures.read("base/static-prefixed", "fi/index.html")
     expect(Html.attribute(html, "about", "href")).toBe("/docs/fi/about")
-    expect(Html.hreflang(html)).toEqual(["en /docs/en/", "fi /docs/fi/", "x-default /docs/en/"])
+    expect(Html.hreflang(html)).toEqual([
+      "en https://example.com/docs/en/",
+      "fi https://example.com/docs/fi/",
+      "x-default https://example.com/docs/en/",
+    ])
   })
 })
 
