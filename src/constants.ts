@@ -29,3 +29,9 @@ export const LOCALE_PATTERN = "/[locale]"
  * A path whose last segment has a file extension, for example /rss.xml or /blog/v4.0.
  */
 export const FILE_EXTENSION = /\/[^/]+\.\w+$/
+
+/**
+ * The end of a route regex source that has an optional slash, for example `\/?$`. Astro 6
+ * adds this slash to the regex of a file route when trailingSlash is "always".
+ */
+export const END_SLASH_SOURCE = /\\\/\??\$$/

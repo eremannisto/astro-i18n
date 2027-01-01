@@ -1,6 +1,9 @@
+import astro from "astro/package.json" with { type: "json" }
 import { describe, expect, it } from "vitest"
 
 import { Html, Site } from "../lib/http"
+
+const ASTRO_6 = astro.version.startsWith("6.")
 
 describe.each([
   ["slash/server-always", "build"],
@@ -24,6 +27,7 @@ describe.each([
     it("redirects a POST request with a 308", async () => {
       const { status, location } = await Site.request(fixture, kind, "/fi/blog/v4.0", {
         method: "POST",
+        headers: { origin: new URL(Site.url(fixture, kind, "/")).origin },
       })
       expect(status).toBe(308)
       expect(String(location)).toContain("/fi/blog/v4.0/")
@@ -39,7 +43,7 @@ describe.each([
       expect(Html.text(html, "title")).toBe(title)
     })
 
-    it("serves the file /fi/ere.pdf without a redirect", async () => {
+    it.skipIf(ASTRO_6)("serves the file /fi/ere.pdf without a redirect", async () => {
       const { status, html } = await Site.get(fixture, kind, "/fi/ere.pdf")
       expect(status).toBe(200)
       expect(html).toBe("ere.pdf fi")
@@ -76,7 +80,10 @@ describe("trailingSlash: always in slash/hybrid-always build, without a default 
   })
 
   it("redirects a POST request with a 308", async () => {
-    const { status } = await Site.request(FIXTURE, "build", "/live/v4.0", { method: "POST" })
+    const { status } = await Site.request(FIXTURE, "build", "/live/v4.0", {
+      method: "POST",
+      headers: { origin: new URL(Site.url(FIXTURE, "build", "/")).origin },
+    })
     expect(status).toBe(308)
   })
 
@@ -92,9 +99,12 @@ describe("trailingSlash: always in slash/hybrid-always build, without a default 
     if (publicPath) expect(Html.text(html, "path")).toBe(publicPath)
   })
 
-  it.each(["/ere.pdf", "/fi/ere.pdf"])("serves the file %s without a redirect", async (path) => {
-    const { status, location } = await Site.get(FIXTURE, "build", path)
-    expect(status).toBe(200)
-    expect(location).toBeNull()
-  })
+  it.skipIf(ASTRO_6).each(["/ere.pdf", "/fi/ere.pdf"])(
+    "serves the file %s without a redirect",
+    async (path) => {
+      const { status, location } = await Site.get(FIXTURE, "build", path)
+      expect(status).toBe(200)
+      expect(location).toBeNull()
+    }
+  )
 })

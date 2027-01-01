@@ -60,7 +60,11 @@ describe.each(
   ])("gives an Action that a script calls on %s the locale %s", async (page, code) => {
     const response = await Site.request(fixture, kind, "/_actions/locale", {
       method: "POST",
-      headers: { accept: "application/json", referer: Site.url(fixture, kind, page) },
+      headers: {
+        accept: "application/json",
+        origin: new URL(Site.url(fixture, kind, "/")).origin,
+        referer: Site.url(fixture, kind, page),
+      },
     })
     expect(response.status).toBe(200)
     expect(JSON.parse(response.html)).toEqual([code])

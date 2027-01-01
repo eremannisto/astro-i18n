@@ -3,7 +3,13 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import type { AstroIntegration, AstroIntegrationLogger, IntegrationResolvedRoute } from "astro"
 
-import { FALLBACK_PATTERN, FILE_EXTENSION, LOCALE_PATTERN, NAME } from "./constants"
+import {
+  END_SLASH_SOURCE,
+  FALLBACK_PATTERN,
+  FILE_EXTENSION,
+  LOCALE_PATTERN,
+  NAME,
+} from "./constants"
 import { Config } from "./lib/config"
 import { Declarations } from "./lib/declarations"
 import { Output } from "./lib/output"
@@ -72,12 +78,12 @@ type DevServer = Parameters<
  * Returns the regular expressions of the routes that serve a file: the endpoints whose pattern
  * ends in a file extension, for example /rss.xml or /[locale]/ere.pdf. The Astro router uses
  * the same rule, and a file has no slash at the end. A page with a dot, for example
- * /blog/v4.0, is not a file.
+ * /blog/v4.0, is not a file. The function removes the end slash that Astro 6 adds to the regex.
  */
 function fileRoutes(routes: IntegrationResolvedRoute[]): string[] {
   return routes
     .filter((route) => route.type === "endpoint" && FILE_EXTENSION.test(route.pattern))
-    .map((route) => route.patternRegex.source)
+    .map((route) => route.patternRegex.source.replace(END_SLASH_SOURCE, "$"))
 }
 
 /**

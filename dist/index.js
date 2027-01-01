@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_TRANSLATIONS, FALLBACK_PATTERN, FILE_EXTENSION, LOCALE_PATTERN, NAME, PLACEHOLDER } from "./constants-8fa4b529.js";
+import { DEFAULT_TRANSLATIONS, END_SLASH_SOURCE, FALLBACK_PATTERN, FILE_EXTENSION, LOCALE_PATTERN, NAME, PLACEHOLDER } from "./constants-8fa4b529.js";
 import { Hreflang, Plurals } from "./hreflang-060119b2.js";
 import { Paths } from "./paths-02d2b368.js";
 import { useSitemapConfig } from "./sitemap-dc017446.js";
@@ -532,10 +532,10 @@ function notFoundPagePrefix(root, srcDir) {
 * Returns the regular expressions of the routes that serve a file: the endpoints whose pattern
 * ends in a file extension, for example /rss.xml or /[locale]/ere.pdf. The Astro router uses
 * the same rule, and a file has no slash at the end. A page with a dot, for example
-* /blog/v4.0, is not a file.
+* /blog/v4.0, is not a file. The function removes the end slash that Astro 6 adds to the regex.
 */
 function fileRoutes(routes) {
-	return routes.filter((route) => route.type === "endpoint" && FILE_EXTENSION.test(route.pattern)).map((route) => route.patternRegex.source);
+	return routes.filter((route) => route.type === "endpoint" && FILE_EXTENSION.test(route.pattern)).map((route) => route.patternRegex.source.replace(END_SLASH_SOURCE, "$"));
 }
 /**
 * Returns true for the route of a page of the site. The 404 and 500 pages, the fallback route
