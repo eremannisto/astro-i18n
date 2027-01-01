@@ -38,6 +38,10 @@ describe("static build with prefixDefaultLocale: true", () => {
   it("renders the links and the hreflang links at build time", () => {
     const html = Fixtures.read(FIXTURE, "fi/index.html")
     expect(Html.attribute(html, "about", "href")).toBe("/fi/about")
-    expect(Html.hreflang(html)).toEqual(["en /en/", "fi /fi/", "x-default /en/"])
+    expect(Html.hreflang(html)).toEqual([
+      "en https://example.com/en/",
+      "fi https://example.com/fi/",
+      "x-default https://example.com/en/",
+    ])
   })
 })

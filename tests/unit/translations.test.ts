@@ -1,7 +1,6 @@
-import fs from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
-import { beforeEach, describe, expect, it, type MockInstance, onTestFinished, vi } from "vitest"
+import { beforeEach, describe, expect, it, type MockInstance, vi } from "vitest"
 
 import { Translations } from "../../src/lib/translations"
 import { Files, Mock, Virtual } from "../lib/unit"
@@ -15,40 +14,85 @@ const PLURALS = {
 
 const locales = [{ code: "en" }, { code: "fi" }]
 
+const sourceDirectory = (root: string, folder = "src") => pathToFileURL(`${root}/${folder}/`)
+
 describe("Translations.directory", () => {
   it("resolves a relative path from the project root", () => {
-    const root = pathToFileURL("/projects/site/")
-    expect(Translations.directory("./src/translations", root)).toBe(
-      path.resolve("/projects/site/src/translations")
-    )
+    const root = Files.folder({ "src/translations/en.json": "{}" })
+    expect(
+      Translations.directory("./src/translations", pathToFileURL(`${root}/`), sourceDirectory(root))
+    ).toBe(path.join(root, "src/translations"))
+  })
+
+  it("resolves a relative path from the project root with another srcDir", () => {
+    const root = Files.folder({ "translations/en.json": "{}" })
+    expect(
+      Translations.directory(
+        "./translations",
+        pathToFileURL(`${root}/`),
+        sourceDirectory(root, "app")
+      )
+    ).toBe(path.join(root, "translations"))
   })
 
   it("keeps an absolute path", () => {
-    const root = pathToFileURL("/projects/site/")
-    expect(Translations.directory("/shared/translations", root)).toBe(
-      path.resolve("/shared/translations")
-    )
-  })
-})
-
-describe("Translations.legacyDirectory", () => {
-  it("returns the folder from the working directory when the folder from the root is missing", () => {
-    const folder = fs.mkdtempSync(path.join(process.cwd(), ".translations-"))
-    onTestFinished(() => fs.rmSync(folder, { recursive: true }))
-    const relative = path.basename(folder)
-    expect(Translations.legacyDirectory(relative, pathToFileURL("/missing/root/"))).toBe(folder)
-  })
-
-  it("returns undefined when the folder from the root exists", () => {
     const folder = Files.folder({ "en.json": "{}" })
-    const root = pathToFileURL(`${path.dirname(folder)}/`)
-    expect(Translations.legacyDirectory(path.basename(folder), root)).toBeUndefined()
+    expect(
+      Translations.directory(
+        folder,
+        pathToFileURL("/projects/site/"),
+        sourceDirectory("/projects/site")
+      )
+    ).toBe(folder)
   })
 
-  it("returns undefined when neither folder exists", () => {
+  it("reads the folder from the object form of the option", () => {
+    const root = Files.folder({ "locales/en.json": "{}" })
     expect(
-      Translations.legacyDirectory("./missing", pathToFileURL("/missing/root/"))
+      Translations.directory(
+        { directory: "./locales", strict: false },
+        pathToFileURL(`${root}/`),
+        sourceDirectory(root)
+      )
+    ).toBe(path.join(root, "locales"))
+  })
+
+  it("uses the translations folder in srcDir when the object form has no folder", () => {
+    const root = Files.folder({ "src/translations/en.json": "{}" })
+    expect(
+      Translations.directory({ strict: false }, pathToFileURL(`${root}/`), sourceDirectory(root))
+    ).toBe(path.join(root, "src/translations"))
+  })
+
+  it("uses the translations folder in srcDir without the translations option", () => {
+    const root = Files.folder({ "src/translations/en.json": "{}" })
+    expect(
+      Translations.directory(undefined, pathToFileURL(`${root}/`), sourceDirectory(root))
+    ).toBe(path.join(root, "src/translations"))
+  })
+
+  it("follows another srcDir without the translations option", () => {
+    const root = Files.folder({ "app/translations/en.json": "{}" })
+    expect(
+      Translations.directory(undefined, pathToFileURL(`${root}/`), sourceDirectory(root, "app"))
+    ).toBe(path.join(root, "app/translations"))
+  })
+
+  it("returns undefined without the option and without the default folder", () => {
+    const root = Files.folder({ "src/translations/en.json": "{}" })
+    expect(
+      Translations.directory(undefined, pathToFileURL(`${root}/`), sourceDirectory(root, "app"))
     ).toBeUndefined()
+  })
+
+  it("throws when the folder of the translations option does not exist", () => {
+    const root = Files.folder()
+    expect(() =>
+      Translations.directory("./locales", pathToFileURL(`${root}/`), sourceDirectory(root))
+    ).toThrow(
+      `@mannisto/astro-i18n The translations folder ${path.join(root, "locales")} does not exist. ` +
+        "Create the folder, or change the translations option."
+    )
   })
 })
 
@@ -218,15 +262,15 @@ describe("Translations.validate with plural forms", () => {
   })
 })
 
-describe("Translations.validate with an hreflang value", () => {
-  it("uses the plural rules of the hreflang value, as t() does", () => {
+describe("Translations.validate with a lang value", () => {
+  it("uses the plural rules of the lang value, as t() does", () => {
     const logger = { warn: vi.fn() }
     Translations.validate(
       {
         en: { "items.one": "{{count}} item", "items.other": "{{count}} items" },
         jp: { "items.other": "{{count}} 件" },
       },
-      [{ code: "en" }, { code: "jp", hreflang: "ja" }],
+      [{ code: "en" }, { code: "jp", lang: "ja" }],
       "en",
       logger as any
     )
@@ -347,18 +391,6 @@ describe("t() with plural forms", () => {
     const Steps = await Virtual.locale({}, { ...PLURALS, en: { "steps.one": "Step one" } })
     expect(Steps.use(Mock.astro("/en/")).t("steps.one")).toBe("Step one")
     expect(error).not.toHaveBeenCalled()
-  })
-})
-
-describe("a locale code that is not a valid language tag", () => {
-  it("gives t() and the formatters the language of the runtime, and does not throw", async () => {
-    const Kids = await Virtual.locale(
-      { locales: [{ code: "kids" }], defaultLocale: "kids" },
-      { kids: { "items.one": "{{count}} item", "items.other": "{{count}} items" } }
-    )
-    const { t, format } = Kids.use(Mock.astro("/kids/"))
-    expect(t("items", { count: 2 })).toBe("2 items")
-    expect(format.number(2)).toBe("2")
   })
 })
 

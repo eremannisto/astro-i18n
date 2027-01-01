@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { Config } from "../../src/lib/config"
-import type { I18nConfig } from "../../src/types"
+import type { I18nConfig, LocaleConfig } from "../../src/types"
 
 const english = { code: "en", name: "English", endonym: "English" }
 const finnish = { code: "fi", name: "Finnish", endonym: "Suomi" }
@@ -20,20 +20,44 @@ describe("Config.validate", () => {
       '@mannisto/astro-i18n Locale code "en US" contains invalid characters. Only letters, numbers, and hyphens are allowed.',
     ],
     [
-      "an hreflang that is not a BCP 47 language tag",
-      { locales: [{ ...english, hreflang: "en_GB" }] },
-      '@mannisto/astro-i18n Locale "en" has the hreflang "en_GB", which is not a valid BCP 47 language tag. Use a tag such as "en-GB".',
+      "a lang that is not a BCP 47 language tag",
+      { locales: [{ ...english, lang: "en_GB" }] },
+      '@mannisto/astro-i18n Locale "en" has the lang "en_GB", which is not a valid BCP 47 language tag. Use a tag such as "en-GB".',
     ],
     [
-      "a cookieName with a space",
-      { locales: [english], cookieName: "my locale" },
-      '@mannisto/astro-i18n The cookieName "my locale" is not a valid cookie name. Use letters, numbers, hyphens and underscores.',
+      "the hreflang field of version 3",
+      { locales: [{ ...english, hreflang: "en-GB" } as LocaleConfig] },
+      '@mannisto/astro-i18n Locale "en" has the field "hreflang". Version 4 renamed it to "lang". ' +
+        'Change it to { code: "en", lang: "en-GB" }.',
     ],
     [
-      "an empty cookieName",
-      { locales: [english], cookieName: "" },
-      '@mannisto/astro-i18n The cookieName "" is not a valid cookie name. Use letters, numbers, hyphens and underscores.',
+      "the strictTypes option of version 3",
+      { locales: [english], strictTypes: false } as I18nConfig,
+      "@mannisto/astro-i18n Version 4 moved the strictTypes option into the translations option. " +
+        "Change it to translations: { strict: false }.",
     ],
+    [
+      "the cookieName option of version 3",
+      { locales: [english], cookieName: "language" } as I18nConfig,
+      "@mannisto/astro-i18n Version 4 moved the cookieName option into the cookie option. " +
+        'Change it to cookie: { name: "language" }.',
+    ],
+    [
+      "a cookie name with a space",
+      { locales: [english], cookie: { name: "my locale" } },
+      '@mannisto/astro-i18n The cookie name "my locale" is not a valid cookie name. Use letters, numbers, hyphens and underscores.',
+    ],
+    [
+      "an empty cookie name",
+      { locales: [english], cookie: { name: "" } },
+      '@mannisto/astro-i18n The cookie name "" is not a valid cookie name. Use letters, numbers, hyphens and underscores.',
+    ],
+    ...[0, -1, 1.5, Number.NaN].map((maxAge): [string, I18nConfig, string] => [
+      `the cookie maxAge ${maxAge}`,
+      { locales: [english], cookie: { maxAge } },
+      `@mannisto/astro-i18n The cookie maxAge "${maxAge}" is not valid. ` +
+        "Use a number of seconds that is an integer and more than 0.",
+    ]),
     [
       "an unknown detection method",
       { locales: [english], detection: ["browser" as never] },
@@ -67,11 +91,12 @@ describe("Config.validate", () => {
     ["only the required fields", { locales: [english] }],
     ["a code with a hyphen", { locales: [{ ...english, code: "en-US" }] }],
     ["a code with a script and a region", { locales: [{ ...english, code: "zh-Hant-TW" }] }],
-    ["an hreflang", { locales: [{ ...english, hreflang: "en-GB" }] }],
-    ["an invalid code with a valid hreflang", { locales: [{ code: "en-USA", hreflang: "en-US" }] }],
+    ["a lang", { locales: [{ ...english, lang: "en-GB" }] }],
+    ["an invalid code with a valid lang", { locales: [{ code: "en-USA", lang: "en-US" }] }],
     ["the direction ltr", { locales: [{ ...english, direction: "ltr" }] }],
     ["the direction rtl", { locales: [{ code: "ar", direction: "rtl" }] }],
-    ["a cookieName", { locales: [english], cookieName: "site_language-v2" }],
+    ["a cookie name", { locales: [english], cookie: { name: "site_language-v2" } }],
+    ["a cookie maxAge", { locales: [english], cookie: { maxAge: 2_592_000 } }],
     ["header detection", { locales: [english], detection: ["header", "cookie"] }],
     ["no detection", { locales: [english], detection: [] }],
     ["all fields", { locales: [english, finnish], defaultLocale: "fi", prefixDefaultLocale: true }],
@@ -80,25 +105,20 @@ describe("Config.validate", () => {
   })
 })
 
-describe("Config.warnings", () => {
+describe("Config.validate with a locale code that is not a BCP 47 language tag", () => {
   it.each(["e", "en-", "en--US", "en-USA", "123", "x-private", "kids", "v2"])(
-    "warns about the code %s, which is not a BCP 47 language tag",
+    "throws for the code %s without a lang",
     (code) => {
-      const config = { locales: [{ ...english, code }] }
-      expect(() => Config.validate(config)).not.toThrow()
-      expect(Config.warnings(config)).toEqual([
-        `Locale code "${code}" is not a valid BCP 47 language tag, so its hreflang links are not valid. ` +
-          'Use a code such as "en", "fi" or "en-US". To keep the code in the URLs, ' +
-          `add a valid hreflang, for example { code: "${code}", hreflang: "en" }.`,
-      ])
+      expect(() => Config.validate({ locales: [{ ...english, code }] })).toThrow(
+        `@mannisto/astro-i18n Locale code "${code}" is not a valid BCP 47 language tag. ` +
+          "The hreflang links and the lang attribute need a valid tag. Use a valid tag as the code, " +
+          `for example "en" or "en-US", or add a valid lang, for example { code: "${code}", lang: "en" }.`
+      )
     }
   )
 
-  it.each([
-    ["a valid code", { locales: [english] }],
-    ["an invalid code with a valid hreflang", { locales: [{ code: "en-USA", hreflang: "en-US" }] }],
-  ])("does not warn about %s", (_, config) => {
-    expect(Config.warnings(config)).toEqual([])
+  it("accepts the code with a valid lang", () => {
+    expect(() => Config.validate({ locales: [{ code: "en-USA", lang: "en-US" }] })).not.toThrow()
   })
 })
 
@@ -127,7 +147,7 @@ describe("Config.resolve", () => {
     ["/docs/", "/docs"],
     ["/docs", "/docs"],
   ])("removes the slash at the end of the base %s", (base, expected) => {
-    expect(Config.resolve({ locales }, base).base).toBe(expected)
+    expect(Config.resolve({ locales }, { base }).base).toBe(expected)
   })
 
   it.each([
@@ -135,31 +155,88 @@ describe("Config.resolve", () => {
     ["never", "never"],
     ["always", "always"],
   ] as const)("resolves the trailingSlash %s to %s", (trailingSlash, expected) => {
-    expect(Config.resolve({ locales }, "/", trailingSlash).trailingSlash).toBe(expected)
+    expect(Config.resolve({ locales }, { trailingSlash }).trailingSlash).toBe(expected)
   })
 
-  it("uses the cookie detection and the cookie name locale as the defaults", () => {
+  it("uses the cookie detection, the cookie name locale and one year as the defaults", () => {
     const resolved = Config.resolve({ locales })
     expect(resolved.detection).toEqual(["cookie"])
-    expect(resolved.cookieName).toBe("locale")
+    expect(resolved.cookie).toEqual({ name: "locale", maxAge: 31_536_000, enabled: false })
   })
 
-  it("keeps the detection and the cookie name", () => {
-    const resolved = Config.resolve({ locales, detection: ["header"], cookieName: "language" })
+  it("keeps the detection and the cookie options", () => {
+    const cookie = { name: "language", maxAge: 60 }
+    const resolved = Config.resolve({ locales, detection: ["header"], cookie })
     expect(resolved.detection).toEqual(["header"])
-    expect(resolved.cookieName).toBe("language")
+    expect(resolved.cookie).toEqual({ ...cookie, enabled: false })
   })
 
   it.each([
-    [undefined, false],
-    [true, true],
-  ])("resolves strictTypes %s to %s", (strictTypes, expected) => {
-    expect(Config.resolve({ locales, strictTypes }).strictTypes).toBe(expected)
-  })
+    [true, undefined, true],
+    [true, ["cookie", "header"], true],
+    [true, ["header"], false],
+    [true, [], false],
+    [false, ["cookie"], false],
+  ] as const)(
+    "with prefixDefaultLocale: %s and the detection %j, sets the cookie: %s",
+    (prefixDefaultLocale, detection, enabled) => {
+      const resolved = Config.resolve({
+        locales,
+        prefixDefaultLocale,
+        detection: detection && [...detection],
+      })
+      expect(resolved.cookie.enabled).toBe(enabled)
+    }
+  )
 
-  it("keeps the translations path", () => {
-    expect(Config.resolve({ locales, translations: "./src/translations" }).translations).toBe(
-      "./src/translations"
+  it("keeps the Astro site option", () => {
+    expect(Config.resolve({ locales }, { site: "https://example.com" }).site).toBe(
+      "https://example.com"
     )
   })
+
+  it.each([
+    [{}, "directory", false],
+    [{ format: "file" as const, dev: true }, "file", true],
+  ])("with the project %o, has the format %s and dev %s", (project, format, dev) => {
+    const resolved = Config.resolve({ locales }, project)
+    expect([resolved.format, resolved.dev]).toEqual([format, dev])
+  })
+
+  it.each([
+    [undefined, true],
+    [true, true],
+    [false, false],
+  ])("resolves the strict option %s to %s", (strict, expected) => {
+    expect(Config.resolve({ locales, translations: { strict } }).strictKeys).toBe(expected)
+  })
+
+  it("makes the keys strict without the translations option", () => {
+    expect(Config.resolve({ locales }).strictKeys).toBe(true)
+  })
+
+  it("makes the keys strict with the translations option as a string", () => {
+    expect(Config.resolve({ locales, translations: "./translations" }).strictKeys).toBe(true)
+  })
+
+  it("uses the translations folder of the project", () => {
+    const resolved = Config.resolve({ locales }, { translations: "src/translations" })
+    expect(resolved.translations).toBe("src/translations")
+  })
+
+  it("has no translations path when the project has no translations folder", () => {
+    expect(Config.resolve({ locales, translations: "./translations" }).translations).toBeUndefined()
+  })
+
+  it.each([
+    [true, false, true],
+    [true, true, false],
+    [false, false, false],
+  ])(
+    "with prefixDefaultLocale: %s and an own root page: %s, owns the root page: %s",
+    (prefixDefaultLocale, hasRootPage, expected) => {
+      const resolved = Config.resolve({ locales, prefixDefaultLocale }, { hasRootPage })
+      expect(resolved.detectRoot).toBe(expected)
+    }
+  )
 })

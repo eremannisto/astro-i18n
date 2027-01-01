@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
 
-import { COOKIE_AGE } from "../../src/constants"
 import { Site } from "../lib/http"
 
 const FIXTURE = "options/server-prefixed"
@@ -28,10 +27,10 @@ describe("header detection on the server", () => {
     }
   )
 
-  it("stores the detected locale in the cookie with the name of the cookieName option", async () => {
+  it("stores the detected locale in the cookie with the name and the lifetime of the cookie option", async () => {
     const headers = { "accept-language": "fi-FI" }
     const { setCookie } = await Site.get(FIXTURE, "build", "/", undefined, headers)
-    expect(setCookie).toBe(`language=fi; Max-Age=${COOKIE_AGE}; Path=/; SameSite=Lax`)
+    expect(setCookie).toBe("language=fi; Max-Age=86400; Path=/; SameSite=Lax")
   })
 
   it("does not read a cookie with the default name", async () => {

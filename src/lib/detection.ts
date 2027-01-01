@@ -6,7 +6,7 @@ import type { DetectionMethod, LocaleConfig } from "../types"
 /**
  * The source of a detected locale. "default" means that no detection method found a locale.
  */
-export type DetectionSource = "cookie" | "header" | "default"
+type DetectionSource = "cookie" | "header" | "default"
 
 const codes = new Set(config.locales.map((localeConfig: LocaleConfig) => localeConfig.code))
 
@@ -34,13 +34,13 @@ export const Detection = {
 
   /**
    * Returns the code of the first locale that matches a language, in the order of the
-   * languages. The language tag of a locale is its hreflang, or its code. A language
+   * languages. The language tag of a locale is its lang, or its code. A language
    * matches a tag that is the same, or that is a shorter form of it: "fi-FI" matches "fi".
    * As the last step, a language matches a tag with the same primary language: "en-US"
    * matches "en-GB". The case of the letters is not important.
    */
   match(languages: readonly string[], locales: readonly LocaleConfig[]): string | undefined {
-    const tags = locales.map((locale) => (locale.hreflang ?? locale.code).toLowerCase())
+    const tags = locales.map((locale) => (locale.lang ?? locale.code).toLowerCase())
     for (const language of languages) {
       const subtags = language.toLowerCase().split("-")
       for (let length = subtags.length; length > 0; length--) {
@@ -60,7 +60,7 @@ export const Detection = {
   locale(cookies: AstroCookies, request: Request): { code: string; source: DetectionSource } {
     for (const method of config.detection) {
       if (method === "cookie") {
-        const stored = cookies.get(config.cookieName)?.value
+        const stored = cookies.get(config.cookie.name)?.value
         if (stored && codes.has(stored)) return { code: stored, source: "cookie" }
       } else {
         const languages = Detection.languages(request.headers.get("accept-language"))

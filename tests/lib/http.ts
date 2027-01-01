@@ -23,6 +23,17 @@ function tag(html: string, testId: string): string {
 
 export const Site = {
   /**
+   * Returns the absolute URL of a path on the server of a fixture that the build setup started.
+   *
+   * @param path - The path and the query, for example "/about?id=12".
+   */
+  url(fixture: Fixture, kind: ServerKind, path: string): string {
+    const origin = inject("servers")[`${fixture} ${kind}`]
+    if (!origin) throw new Error(`The build setup started no ${kind} server for ${fixture}`)
+    return new URL(path, origin).href
+  },
+
+  /**
    * Sends a GET request to the server of a fixture that the build setup started.
    * The request does not follow redirects, so the test can read the `Location` header.
    *
@@ -37,12 +48,25 @@ export const Site = {
     locale?: string,
     headers: Record<string, string> = {}
   ): Promise<Page> {
-    const origin = inject("servers")[`${fixture} ${kind}`]
-    if (!origin) throw new Error(`The build setup started no ${kind} server for ${fixture}`)
-    const response = await fetch(new URL(path, origin), {
-      redirect: "manual",
+    return Site.request(fixture, kind, path, {
       headers: { ...(locale && { cookie: `locale=${locale}` }), ...headers },
     })
+  },
+
+  /**
+   * Sends a request to the server of a fixture that the build setup started, for example
+   * a POST request. The request does not follow redirects.
+   *
+   * @param path - The path and the query, for example "/about?id=12".
+   * @param init - The method, the headers and the body of the request.
+   */
+  async request(
+    fixture: Fixture,
+    kind: ServerKind,
+    path: string,
+    init: RequestInit = {}
+  ): Promise<Page> {
+    const response = await fetch(Site.url(fixture, kind, path), { ...init, redirect: "manual" })
     return {
       status: response.status,
       location: response.headers.get("location"),
@@ -71,14 +95,22 @@ export const Html = {
   },
 
   /**
-   * Returns the hreflang links in the order of the HTML, as "<hreflang> <pathname>".
+   * Returns the lang attribute of the html element.
+   */
+  lang(html: string): string | undefined {
+    return html.match(/<html[^>]*\slang="([^"]*)"/)?.[1]
+  },
+
+  /**
+   * Returns the hreflang links in the order of the HTML, as "<hreflang> <href>",
+   * with the full URL of the link.
    */
   hreflang(html: string): string[] {
     const links = html.match(/<link [^>]*hreflang="[^"]*"[^>]*>/g) ?? []
     return links.map((link) => {
       const hreflang = link.match(/hreflang="([^"]*)"/)?.[1]
-      const href = link.match(/href="([^"]*)"/)?.[1] ?? ""
-      return `${hreflang} ${new URL(href).pathname}`
+      const href = link.match(/href="([^"]*)"/)?.[1]
+      return `${hreflang} ${href}`
     })
   },
 }

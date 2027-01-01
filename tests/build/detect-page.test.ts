@@ -12,13 +12,21 @@ describe("root detection page of a static build", () => {
     expect(html).toContain('<a href="/fi/" hreflang="fi" lang="fi">Suomi</a>')
   })
 
-  it("has no hreflang links without the site option", () => {
-    expect(Html.hreflang(Fixtures.read("static/prefixed", "index.html"))).toEqual([])
+  it("has hreflang links with the site option, and x-default to the default locale", () => {
+    expect(Html.hreflang(Fixtures.read("static/prefixed", "index.html"))).toEqual([
+      "en https://example.com/en/",
+      "fi https://example.com/fi/",
+      "x-default https://example.com/en/",
+    ])
   })
 
-  it("has hreflang links with the site option, and x-default to itself with header detection", () => {
+  it("has x-default to itself with header detection", () => {
     const html = Fixtures.read("options/static-prefixed", "index.html")
     expect(html).toContain('<html lang="en-GB">')
-    expect(Html.hreflang(html)).toEqual(["en-GB /en/", "fi /fi/", "x-default /"])
+    expect(Html.hreflang(html)).toEqual([
+      "en-GB https://example.com/en/",
+      "fi https://example.com/fi/",
+      "x-default https://example.com/",
+    ])
   })
 })

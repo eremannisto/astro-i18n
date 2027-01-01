@@ -4,6 +4,6 @@
   "type": "module",
   "dependencies": {
     "@mannisto/astro-i18n": "workspace:*",
-    "astro": "^7.5.1"
+    "astro": "^7.5.8"
   }
 }

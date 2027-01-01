@@ -8,7 +8,7 @@ const test = base.extend<{ root: string; home: string }>({
   home: ["/en/", { option: true }],
 })
 
-test.describe("LocaleRedirect in dev", () => {
+test.describe("server redirect in dev", () => {
   test("opens the default locale from the root", async ({ page, root, home }) => {
     await page.goto(root)
     await expect(page).toHaveURL(home)

@@ -34,10 +34,10 @@ describe("Detection.match", () => {
     [["en-GB"], "uk"],
     [["en-US"], "uk"],
     [["fi"], "suomi"],
-  ])("matches the languages %j to the hreflang of the locale %s", (languages, expected) => {
+  ])("matches the languages %j to the lang of the locale %s", (languages, expected) => {
     const locales = [
-      { code: "uk", hreflang: "en-GB" },
-      { code: "suomi", hreflang: "fi" },
+      { code: "uk", lang: "en-GB" },
+      { code: "suomi", lang: "fi" },
     ]
     expect(Detection.match(languages, locales)).toBe(expected)
   })
@@ -85,9 +85,10 @@ function getLanguageCookie(name: string) {
   return name === "language" ? { value: "fi" } : undefined
 }
 
-describe("Detection.locale with the cookieName option", () => {
+describe("Detection.locale with the cookie option", () => {
   it("reads the cookie with the name of the option", async () => {
-    const Loaded = await Virtual.detection({ cookieName: "language" })
+    const cookie = { ...Virtual.defaults.cookie, name: "language" }
+    const Loaded = await Virtual.detection({ cookie })
     const request = new Request("https://example.com/")
     expect(Loaded.locale({ get: getLanguageCookie } as never, request)).toEqual({
       code: "fi",

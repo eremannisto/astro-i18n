@@ -1,0 +1,12 @@
+---
+import { LocaleHreflang } from "@mannisto/astro-i18n/components"
+import { Locale } from "@mannisto/astro-i18n/runtime"
+
+export const getStaticPaths = () => Locale.supported.map((locale) => ({ params: { locale } }))
+---
+
+<html lang={Locale.use(Astro).lang}>
+  <head>
+    <LocaleHreflang url={Astro.url} />
+  </head>
+</html>

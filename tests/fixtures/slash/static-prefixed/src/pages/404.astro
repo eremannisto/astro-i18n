@@ -1,5 +1,4 @@
 ---
-import { LocaleRedirect } from "@mannisto/astro-i18n/components"
 import { Locale } from "@mannisto/astro-i18n/runtime"
 
 const { code } = Locale.use(Astro)
@@ -9,7 +8,6 @@ const { code } = Locale.use(Astro)
   <head>
     <meta charset="UTF-8" />
     <title>404</title>
-    <LocaleRedirect />
   </head>
   <body>
     <h1 data-testid="not-found">404</h1>

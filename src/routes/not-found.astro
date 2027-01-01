@@ -1,0 +1,19 @@
+---
+/**
+ * The 404 page of a static site with a prefix for each locale and without its own 404 page.
+ * A static host shows it for a path without a locale prefix. The build adds the redirect script.
+ */
+import { Locale } from "@mannisto/astro-i18n/runtime"
+
+const { lang } = Locale.use(Astro)
+---
+
+<html lang={lang}>
+  <head>
+    <meta charset="UTF-8" />
+    <title>404</title>
+  </head>
+  <body>
+    <h1>404</h1>
+  </body>
+</html>

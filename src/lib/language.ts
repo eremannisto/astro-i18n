@@ -10,12 +10,4 @@ export const Language = {
       return false
     }
   },
-
-  /**
-   * Returns the tag for the `Intl` APIs, or undefined for a tag that is not valid.
-   * `Intl` then uses the language of the runtime, and does not throw.
-   */
-  forIntl(tag: string): string | undefined {
-    return Language.isValid(tag) ? tag : undefined
-  },
 }

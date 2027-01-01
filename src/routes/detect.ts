@@ -1,9 +1,8 @@
 import type { APIRoute } from "astro"
 import { config } from "virtual:astro-i18n/config"
 
-import { COOKIE_AGE } from "../constants"
 import { Detection } from "../lib/detection"
-import { Locale } from "../lib/locale"
+import { Paths } from "../lib/paths"
 
 export const prerender = false
 
@@ -17,14 +16,14 @@ export const prerender = false
 export const GET: APIRoute = ({ cookies, redirect, request, url }) => {
   const { code, source } = Detection.locale(cookies, request)
 
-  const storesLocale = config.detection.includes("cookie")
-  if (storesLocale && (source !== "default" || !config.detection.includes("header"))) {
-    cookies.set(config.cookieName, code, {
+  if (config.cookie.enabled && (source !== "default" || !config.detection.includes("header"))) {
+    cookies.set(config.cookie.name, code, {
       path: "/",
-      maxAge: COOKIE_AGE,
+      maxAge: config.cookie.maxAge,
       sameSite: "lax",
+      secure: url.protocol === "https:",
     })
   }
 
-  return Detection.redirect(redirect(Locale.url(code) + url.search, 302))
+  return Detection.redirect(redirect(Paths.localize(config, code, "/") + url.search, 302))
 }

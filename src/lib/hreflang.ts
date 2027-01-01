@@ -10,7 +10,12 @@ export type HreflangLink = { href: string; hreflang: string }
 /**
  * The parts of the configuration that the hreflang links depend on.
  */
-export type HreflangConfig = PathConfig & Pick<ResolvedI18nConfig, "detection" | "detectRoot">
+type HreflangConfig = PathConfig & Pick<ResolvedI18nConfig, "detection" | "detectRoot">
+
+/**
+ * The parts of the configuration that tell if a page is outside the [locale] folder.
+ */
+type SharedConfig = PathConfig & Pick<ResolvedI18nConfig, "pageRoutes">
 
 /**
  * Returns the path of the x-default link. The root page of a site with a prefix for each
@@ -22,12 +27,26 @@ function defaultPath(config: HreflangConfig, pathname: string): string {
   const path = Paths.localize(config, config.defaultLocale, pathname)
   const adaptiveRoot = config.detectRoot && config.detection.includes("header")
   if (adaptiveRoot && path === home) {
-    return Paths.slash(Paths.add("/", config.base), config.trailingSlash)
+    return Paths.slash(config, Paths.add("/", config.base))
   }
   return path
 }
 
 export const Hreflang = {
+  /**
+   * Returns false for a pathname whose page has no locale versions: the 404 page, and a
+   * page outside the [locale] folder, for example /privacy. A pathname with a locale prefix
+   * always has links. Without a prefix, only the default locale page of a site without a
+   * default locale prefix has links. The pathname can start with the Astro base.
+   */
+  hasLinks(config: SharedConfig, pathname: string): boolean {
+    const path = Paths.strip(pathname, config.base)
+    if (["/404", "/404/", "/404.html"].includes(path)) return false
+    if (Paths.locale(config, pathname) !== undefined) return true
+    const routes = Paths.routes(config, Paths.withoutHtml(config, path))
+    return !config.prefixDefaultLocale && !routes.some((route) => route.shared)
+  },
+
   /**
    * Returns the hreflang links of a page: one link for each locale of the page, and an
    * x-default link to the default locale. With header detection, the x-default link of the
@@ -54,7 +73,7 @@ export const Hreflang = {
       .filter((locale: LocaleConfig) => locales.includes(locale.code))
       .map((locale: LocaleConfig) => ({
         href: new URL(Paths.localize(config, locale.code, pathname), site).href,
-        hreflang: locale.hreflang ?? locale.code,
+        hreflang: locale.lang ?? locale.code,
       }))
     if (!locales.includes(config.defaultLocale)) return links
     const href = new URL(defaultPath(config, pathname), site).href

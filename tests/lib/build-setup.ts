@@ -9,11 +9,18 @@ import { type ServerKind, Servers } from "./servers"
  * The servers that the build tests send requests to: each output in dev and in the build,
  * and the build of the fixtures for the base path, the trailing slash and the options.
  */
-export const BUILD_SERVERS: [Fixture, ServerKind][] = [
+const BUILD_SERVERS: [Fixture, ServerKind][] = [
   ...MODES.flatMap((fixture) => KINDS.map((kind): [Fixture, ServerKind] => [fixture, kind])),
   ["base/server-prefixed", "build"],
   ["base/hybrid-unprefixed", "build"],
   ["slash/server-unprefixed", "build"],
+  ["slash/static-prefixed", "dev"],
+  ["slash/static-always", "dev"],
+  ["slash/static-file", "dev"],
+  ["slash/static-preserve", "dev"],
+  ["slash/server-always", "build"],
+  ["slash/server-always", "dev"],
+  ["slash/hybrid-always", "build"],
   ["options/server-prefixed", "build"],
 ]
 

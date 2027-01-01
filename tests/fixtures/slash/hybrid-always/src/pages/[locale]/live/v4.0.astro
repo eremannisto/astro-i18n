@@ -1,0 +1,18 @@
+---
+import { Locale } from "@mannisto/astro-i18n/runtime"
+
+export const prerender = false
+
+const { code, path } = Locale.use(Astro)
+---
+
+<html lang={code}>
+  <head>
+    <meta charset="UTF-8" />
+    <title>live v4.0</title>
+  </head>
+  <body>
+    <h1 data-testid="title">live v4.0</h1>
+    <p data-testid="path">{path}</p>
+  </body>
+</html>

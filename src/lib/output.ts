@@ -70,18 +70,18 @@ export const Output = {
    * the visitor and opens the home page of that locale. Without JavaScript, the page
    * shows a link to each locale. With the Astro site option, it also has hreflang links.
    */
-  writeDetectPage(dir: URL, config: ResolvedI18nConfig, site?: string): void {
+  writeDetectPage(dir: URL, config: ResolvedI18nConfig): void {
     const defaultLocale = config.locales.find((locale) => locale.code === config.defaultLocale)
-    const lang = defaultLocale?.hreflang ?? config.defaultLocale
-    const alternates = site
-      ? Hreflang.links(config, Paths.add("/", config.base), site).map(
+    const lang = defaultLocale?.lang ?? config.defaultLocale
+    const alternates = config.site
+      ? Hreflang.links(config, Paths.add("/", config.base), config.site).map(
           ({ href, hreflang }) =>
             `\n    <link rel="alternate" href="${escape(href)}" hreflang="${escape(hreflang)}" />`
         )
       : []
     const links = config.locales.map((locale) => {
       const href = Paths.localize(config, locale.code, "/")
-      const language = escape(locale.hreflang ?? locale.code)
+      const language = escape(locale.lang ?? locale.code)
       return `\n        <li><a href="${escape(href)}" hreflang="${language}" lang="${language}">${escape(label(locale))}</a></li>`
     })
 
@@ -101,5 +101,21 @@ export const Output = {
 </html>`
 
     fs.writeFileSync(new URL("index.html", dir), html)
+  },
+
+  /**
+   * Adds the redirect script to the end of the head of 404.html. A static host shows this page
+   * for a path without a locale prefix, and the script opens the path in the detected locale.
+   * Returns false when the output has no 404.html, or when the page has no head element.
+   */
+  addRedirectScript(dir: URL, config: ResolvedI18nConfig): boolean {
+    const file = new URL("404.html", dir)
+    if (!fs.existsSync(file)) return false
+    const html = fs.readFileSync(file, "utf8")
+    const end = html.indexOf("</head>")
+    if (end === -1) return false
+    const script = `<script>${Script.redirect(config)}</script>`
+    fs.writeFileSync(file, html.slice(0, end) + script + html.slice(end))
+    return true
   },
 }

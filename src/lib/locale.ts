@@ -1,16 +1,17 @@
 import { config, translations } from "virtual:astro-i18n/config"
 
-import { NAME } from "../constants"
+import { NAME, PLACEHOLDER } from "../constants"
 import type {
   AstroContext,
   LocaleCode,
+  LocaleConfig,
   LocaleFormat,
   LocaleInstance,
   TranslationValues,
 } from "../types"
 import { Locale as BrowserLocale } from "./client"
 import { Hreflang, type HreflangLink } from "./hreflang"
-import { Language } from "./language"
+import { Paths } from "./paths"
 import { Plurals } from "./plurals"
 
 /**
@@ -54,14 +55,17 @@ function missingMessage(
 
 /**
  * Returns the t() function of a locale. For a missing key, t() logs an error and
- * returns the key name. Without a translations path, t() throws when it runs.
+ * returns the key name. When the site has no translations, t() throws when it runs.
  */
-function buildTranslator(code: LocaleCode, language: string | undefined): LocaleInstance["t"] {
+function buildTranslator(
+  code: LocaleCode,
+  language: string
+): (key: string, values?: TranslationValues) => string {
   if (!config.translations) {
     return (key: string) => {
       throw new Error(
         `${NAME} t("${key}") was called but translations are not configured. ` +
-          `Add a translations path to your i18n config to enable translations. ` +
+          `Add a src/translations folder with a JSON file for each locale, or set the translations option. ` +
           `In the browser, t() is not available: pass the translated text as a prop.`
       )
     }
@@ -82,7 +86,7 @@ function buildTranslator(code: LocaleCode, language: string | undefined): Locale
 /**
  * Returns the formatters of a language.
  */
-function buildFormat(language: string | undefined): LocaleFormat {
+function buildFormat(language: string): LocaleFormat {
   return {
     number: (value, options) => new Intl.NumberFormat(language, options).format(value),
     date: (value, options) => new Intl.DateTimeFormat(language, options).format(value),
@@ -94,11 +98,34 @@ function buildFormat(language: string | undefined): LocaleFormat {
  * A placeholder without a value stays in the text, and an error goes to the console.
  */
 function interpolate(text: string, values: TranslationValues, key: string): string {
-  return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (placeholder, name: string) => {
+  return text.replace(PLACEHOLDER, (placeholder, name: string) => {
     if (Object.hasOwn(values, name)) return String(values[name])
     console.error(`${NAME} Missing value "${name}" for translation key "${key}"`)
     return placeholder
   })
+}
+
+/**
+ * Returns the path of the page from the Referer header, for a request to an internal Astro
+ * route, for example a server island. Such a request has its own URL, and Astro recommends
+ * the Referer header to get the page URL. A Referer from another origin gives undefined.
+ */
+function refererPathname(astro: AstroContext): string | undefined {
+  const path = Paths.strip(astro.url.pathname, config.base)
+  if (!config.internalRoutes.some((prefix: string) => path.startsWith(prefix))) return undefined
+  const referer = URL.parse(astro.request?.headers.get("referer") ?? "")
+  return referer?.origin === astro.url.origin ? referer.pathname : undefined
+}
+
+/**
+ * Returns the first pathname of a request that has a locale prefix: the URL, the path
+ * before a rewrite, or the page in the Referer header of a server island or an Action.
+ * The pathname has no ".html" of a build with build.format "file".
+ */
+function localePathname(astro: AstroContext): string | undefined {
+  return [astro.url.pathname, astro.originPathname, refererPathname(astro)]
+    .map((pathname) => pathname && Paths.withoutHtml(config, pathname))
+    .find((pathname) => pathname !== undefined && Paths.locale(config, pathname) !== undefined)
 }
 
 /**
@@ -123,6 +150,23 @@ export const Locale = {
   },
 
   /**
+   * The configurations of all locales, in the order of the configuration.
+   */
+  get all(): LocaleConfig[] {
+    return BrowserLocale.all
+  },
+
+  /**
+   * Returns true when the code is a locale code of the configuration. After a true result,
+   * TypeScript treats the code as a `LocaleCode`.
+   *
+   * @example if (Locale.has(value)) Locale.url(value, "/about")
+   */
+  has(code: string): code is LocaleCode {
+    return BrowserLocale.has(code)
+  },
+
+  /**
    * Returns the locale code of a URL. A URL without a known locale prefix
    * gets the default locale.
    */
@@ -134,52 +178,92 @@ export const Locale = {
    * Returns the path of a page in a locale, with the Astro base. The path can have
    * a base and a locale prefix: the function replaces them. The default locale has
    * no prefix when prefixDefaultLocale is false. The slash at the end follows
-   * the Astro trailingSlash option.
-   */
-  url(locale: string, path = "/"): string {
-    return BrowserLocale.url(locale, path)
-  },
-
-  /**
-   * Stores the locale in the locale cookie and opens the page in that locale.
-   * Without a path, the function uses the current page. It works only in the browser.
-   */
-  switch(locale: string, path?: string): void {
-    BrowserLocale.switch(locale, path)
-  },
-
-  /**
-   * Returns the configuration of one locale, or of all locales without a code.
+   * the Astro trailingSlash option. The query and the hash stay unchanged.
    * Throws for an unknown code.
    */
-  get: BrowserLocale.get,
+  url(code: string, path = "/"): string {
+    return BrowserLocale.url(code, path)
+  },
+
+  /**
+   * Opens the page in a locale. Without a path, the function uses the current page with
+   * its query and hash. When the locale cookie has an effect, the function first stores
+   * the locale in it. Throws for an unknown code. It works only in the browser.
+   */
+  switch(code: string, path?: string): void {
+    BrowserLocale.switch(code, path)
+  },
+
+  /**
+   * Returns the configuration of one locale. Throws for an unknown code.
+   */
+  get(code: string): LocaleConfig {
+    return BrowserLocale.get(code)
+  },
 
   /**
    * Returns the locale of the current request, with its t() function and its formatters.
+   * The locale comes from the prefix of the URL. A URL without a prefix, for example the
+   * 404 page, gets the prefix of the path before a rewrite. A server island and an Action
+   * that a script calls get the prefix of the page in the Referer header. Without a prefix,
+   * the result is the default locale. The `path` is the public path of the page, for a
+   * canonical link: it is the same in dev and in the build, and follows trailingSlash.
    * The members do not use `this`, so you can destructure them.
    */
   use(astro: AstroContext): LocaleInstance {
-    const code = Locale.fromURL(astro.url)
+    const pathname = localePathname(astro)
+    const code =
+      pathname === undefined
+        ? config.defaultLocale
+        : (Paths.locale(config, pathname) ?? config.defaultLocale)
     const localeConfig = Locale.get(code)
-    const hreflang = localeConfig.hreflang ?? code
+    const lang = localeConfig.lang ?? code
+    const [route] = Paths.routes(
+      config,
+      Paths.strip(pathname ?? Paths.withoutHtml(config, astro.url.pathname), config.base)
+    )
     return {
       code,
       name: localeConfig.name,
       endonym: localeConfig.endonym,
       phrase: localeConfig.phrase,
       direction: localeConfig.direction ?? "ltr",
-      hreflang,
-      t: buildTranslator(code, Language.forIntl(hreflang)),
-      format: buildFormat(Language.forIntl(hreflang)),
+      lang,
+      path: Paths.page(
+        config,
+        pathname === undefined ? astro.url.pathname : Paths.localize(config, code, pathname),
+        { prerendered: astro.isPrerendered ?? false, index: route?.index ?? false }
+      ),
+      t: buildTranslator(code, lang),
+      format: buildFormat(lang),
     }
   },
 
   /**
    * Returns the data of the hreflang links of a page: one link for each locale,
    * and an x-default link to the default locale. With `locales`, only these locales
-   * get a link, for a page that does not exist in all locales.
+   * get a link, for a page that does not exist in all locales. The 404 page and a page
+   * outside the [locale] folder, for example /privacy, get no links.
+   * The links of a prerendered page have the form of its build output, also in dev, the same
+   * as the `path` of `Locale.use()`. The links are absolute URLs on `site`. The default `site`
+   * is the Astro site option, so `Locale.hreflang(Astro.url, Astro.site)` works. Throws when
+   * the page needs links and there is no site.
    */
-  hreflang(url: URL, site: string | URL, locales?: readonly string[]): HreflangLink[] {
-    return Hreflang.links(config, url.pathname, site.toString(), locales)
+  hreflang(url: URL, site?: string | URL, locales?: readonly string[]): HreflangLink[] {
+    if (!Hreflang.hasLinks(config, url.pathname)) return []
+    const origin = site ?? config.site
+    if (origin === undefined) {
+      throw new Error(
+        `${NAME} Locale.hreflang() needs the Astro site option, because hreflang links must be ` +
+          'absolute URLs. Set site in astro.config, for example site: "https://example.com".'
+      )
+    }
+    const pathname = Paths.withoutHtml(config, url.pathname)
+    const [route] = Paths.routes(config, Paths.strip(pathname, config.base))
+    const page = Paths.page(config, pathname, {
+      prerendered: route?.prerendered ?? false,
+      index: route?.index ?? false,
+    })
+    return Hreflang.links(config, page, origin.toString(), locales)
   },
 }

@@ -1,20 +1,20 @@
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import type { AstroIntegration, AstroIntegrationLogger } from "astro"
+import type { AstroIntegration, AstroIntegrationLogger, IntegrationResolvedRoute } from "astro"
 
-import { FALLBACK_PATTERN, NAME } from "./constants"
+import { FALLBACK_PATTERN, FILE_EXTENSION, LOCALE_PATTERN, NAME } from "./constants"
 import { Config } from "./lib/config"
 import { Declarations } from "./lib/declarations"
 import { Output } from "./lib/output"
+import { Script } from "./lib/script"
 import { useSitemapConfig } from "./lib/sitemap"
 import { Translations } from "./lib/translations"
 import { createVitePlugin, RESOLVED_ID } from "./lib/vite"
-import type { I18nConfig, ResolvedI18nConfig } from "./types"
-
-export { Sitemap, type SitemapItem } from "./lib/sitemap"
+import type { I18nConfig, PageRoute, ResolvedI18nConfig } from "./types"
 
 export type {
+  CookieConfig,
   DetectionMethod,
   I18nConfig,
   LocaleCode,
@@ -23,8 +23,10 @@ export type {
   LocaleFormat,
   LocaleInstance,
   TranslationKey,
+  TranslationsConfig,
   TranslationValues,
 } from "./types"
+export type { HreflangLink } from "./lib/hreflang"
 
 /**
  * The files in the pages folder that Astro serves at /: pages and endpoints.
@@ -43,12 +45,89 @@ function findRootPage(root: URL, srcDir: URL): string | undefined {
 }
 
 /**
+ * Returns true when the pages folder has a 404 page, for example src/pages/404.astro
+ * or src/pages/404/index.md.
+ */
+function hasNotFoundPage(srcDir: URL): boolean {
+  const pages = new URL("pages/", srcDir)
+  if (!fs.existsSync(pages)) return false
+  return fs.readdirSync(pages).some((entry) => entry === "404" || entry.startsWith("404."))
+}
+
+/**
+ * Returns the start of the path of the 404 page relative to the project root, for example
+ * "src/pages/404." for src/pages/404.astro and src/pages/404.md. A build with an adapter
+ * renders this page on demand. A prerendered 404 page is empty on hosts such as Vercel.
+ */
+function notFoundPagePrefix(root: URL, srcDir: URL): string {
+  const pages = path.relative(fileURLToPath(root), fileURLToPath(new URL("pages/", srcDir)))
+  return `${pages.replaceAll(path.sep, "/")}/404.`
+}
+
+type DevServer = Parameters<
+  NonNullable<AstroIntegration["hooks"]["astro:server:setup"]>
+>[0]["server"]
+
+/**
+ * Returns the regular expressions of the routes that serve a file: the endpoints whose pattern
+ * ends in a file extension, for example /rss.xml or /[locale]/ere.pdf. The Astro router uses
+ * the same rule, and a file has no slash at the end. A page with a dot, for example
+ * /blog/v4.0, is not a file.
+ */
+function fileRoutes(routes: IntegrationResolvedRoute[]): string[] {
+  return routes
+    .filter((route) => route.type === "endpoint" && FILE_EXTENSION.test(route.pattern))
+    .map((route) => route.patternRegex.source)
+}
+
+/**
+ * Returns true for the route of a page of the site. The 404 and 500 pages, the fallback route
+ * and the internal Astro routes, for example the server islands, are not pages of the site.
+ */
+function isSitePage(route: IntegrationResolvedRoute): boolean {
+  return (
+    route.type === "page" &&
+    route.origin !== "internal" &&
+    !["/404", "/500", FALLBACK_PATTERN].includes(route.pattern)
+  )
+}
+
+/**
+ * Returns the pages of the site with their regular expression, their render time, the index
+ * flag of the file name and the shared flag. The index flag is the same as in the Astro router:
+ * about/index.astro is an index page, and about.astro is not. A shared page is outside the
+ * [locale] folder, for example /privacy.
+ */
+function pageRoutes(routes: IntegrationResolvedRoute[]): PageRoute[] {
+  return routes.filter(isSitePage).map((route) => {
+    const file = path.basename(route.entrypoint)
+    return {
+      pattern: route.patternRegex.source,
+      prerendered: route.isPrerendered,
+      index: file.slice(0, file.lastIndexOf(".")) === "index",
+      shared: !route.pattern.startsWith(LOCALE_PATTERN),
+    }
+  })
+}
+
+/**
+ * Makes the dev server load the virtual module again in each environment, and reloads the page.
+ */
+function reloadVirtualModule(server: DevServer): void {
+  for (const environment of Object.values(server.environments)) {
+    const module = environment.moduleGraph.getModuleById(RESOLVED_ID)
+    if (module) environment.moduleGraph.invalidateModule(module)
+  }
+  server.ws.send({ type: "full-reload" })
+}
+
+/**
  * Reloads the translations in dev when a JSON file in the translations folder
  * changes, or when a file is added or removed.
  * Invalid data keeps the last valid translations and logs an error.
  */
 function watchTranslations(
-  server: Parameters<NonNullable<AstroIntegration["hooks"]["astro:server:setup"]>>[0]["server"],
+  server: DevServer,
   resolved: ResolvedI18nConfig,
   directory: string,
   logger: AstroIntegrationLogger,
@@ -69,11 +148,7 @@ function watchTranslations(
       logger.error(`Failed to reload translations: ${message}`)
       return
     }
-
-    const module = server.moduleGraph.getModuleById(RESOLVED_ID)
-    if (!module) return
-    server.moduleGraph.invalidateModule(module)
-    server.ws.send({ type: "full-reload" })
+    reloadVirtualModule(server)
   }
 
   server.watcher.on("add", reload)
@@ -90,8 +165,9 @@ export default function i18n(config: I18nConfig): AstroIntegration {
   let translationData: Record<string, Record<string, string>> = {}
   let translationsDirectory: string | undefined
   let hasAdapter = false
+  let onDemandNotFoundPage: string | undefined
   let clientDir: URL
-  let site: string | undefined
+  let devServer: DevServer | undefined
 
   return {
     name: NAME,
@@ -101,6 +177,7 @@ export default function i18n(config: I18nConfig): AstroIntegration {
         command,
         updateConfig,
         injectRoute,
+        injectScript,
         addMiddleware,
         logger,
       }) => {
@@ -112,25 +189,32 @@ export default function i18n(config: I18nConfig): AstroIntegration {
         }
 
         Config.validate(config)
-        for (const warning of Config.warnings(config)) logger.warn(warning)
-        resolved = Config.resolve(config, astroConfig.base, astroConfig.trailingSlash)
+        translationsDirectory = Translations.directory(
+          config.translations,
+          astroConfig.root,
+          astroConfig.srcDir
+        )
+        const rootPage = findRootPage(astroConfig.root, astroConfig.srcDir)
+        resolved = Config.resolve(config, {
+          base: astroConfig.base,
+          trailingSlash: astroConfig.trailingSlash,
+          serverIslandPrefix: astroConfig.serverIslands?.routePrefix,
+          translations:
+            translationsDirectory &&
+            path.relative(fileURLToPath(astroConfig.root), translationsDirectory),
+          hasRootPage: rootPage !== undefined,
+          site: astroConfig.site,
+          format: astroConfig.build.format,
+          dev: command === "dev",
+        })
         hasAdapter = Boolean(astroConfig.adapter)
-        useSitemapConfig(resolved)
-        if (resolved.translations) {
-          const legacy = Translations.legacyDirectory(resolved.translations, astroConfig.root)
-          if (legacy) {
-            logger.warn(
-              `The translations path "${resolved.translations}" now starts at the project root. ` +
-                `The integration uses ${legacy} for now. Change the path to start at the root.`
-            )
-          }
-          translationsDirectory =
-            legacy ?? Translations.directory(resolved.translations, astroConfig.root)
+        if (hasAdapter && command === "build") {
+          onDemandNotFoundPage = notFoundPagePrefix(astroConfig.root, astroConfig.srcDir)
         }
+        useSitemapConfig(resolved)
 
         // A user-owned root page replaces the locale detection at /.
         // Without a prefix, / belongs to the default locale home page.
-        const rootPage = findRootPage(astroConfig.root, astroConfig.srcDir)
         if (rootPage && !resolved.prefixDefaultLocale) {
           throw new Error(
             `${NAME} ${rootPage} has the same URL as the default locale home page. ` +
@@ -140,19 +224,11 @@ export default function i18n(config: I18nConfig): AstroIntegration {
         if (rootPage) {
           logger.info(`${rootPage} replaces the locale detection at /.`)
         }
-        resolved.detectRoot = resolved.prefixDefaultLocale && !rootPage
 
         if (config.detection && !resolved.prefixDefaultLocale) {
           logger.warn(
             "The detection option has no effect without prefixDefaultLocale: true. " +
               "Paths without a prefix show the default locale."
-          )
-        }
-
-        if ("ignore" in config) {
-          logger.warn(
-            'The "ignore" option was removed in v3. The middleware now skips all pages ' +
-              "outside the [locale] folder. Remove the option from your config."
           )
         }
 
@@ -168,10 +244,14 @@ export default function i18n(config: I18nConfig): AstroIntegration {
           },
         })
 
-        if (hasAdapter && resolved.detectRoot) {
+        // The server redirects with an adapter, and in dev. A static build gets its redirects
+        // from the root page and the 404 page that the build writes.
+        const serverRedirects = hasAdapter || command === "dev"
+
+        if (serverRedirects && resolved.detectRoot) {
           injectRoute({
             pattern: "/",
-            entrypoint: "@mannisto/astro-i18n/routes/detect",
+            entrypoint: "@mannisto/astro-i18n/internal/detect",
             prerender: false,
           })
         }
@@ -179,23 +259,39 @@ export default function i18n(config: I18nConfig): AstroIntegration {
         // Without this route, the middleware gets no request headers for paths
         // that match only prerendered routes. Unprefixed dev cannot use it: a
         // rewrite from an on-demand route to a prerendered page is forbidden in dev.
-        if (hasAdapter && (command === "build" || resolved.prefixDefaultLocale)) {
+        const fallbackRoute = resolved.prefixDefaultLocale
+          ? serverRedirects
+          : hasAdapter && command === "build"
+        if (fallbackRoute) {
           injectRoute({
             pattern: FALLBACK_PATTERN,
-            entrypoint: "@mannisto/astro-i18n/routes/fallback",
+            entrypoint: "@mannisto/astro-i18n/internal/fallback",
             prerender: false,
           })
         }
 
-        // A static site with a prefix for each locale gets all its redirects from the build output
-        if (hasAdapter || !resolved.prefixDefaultLocale) {
-          addMiddleware({ entrypoint: "@mannisto/astro-i18n/middleware", order: "pre" })
+        if (!hasAdapter && resolved.prefixDefaultLocale && !hasNotFoundPage(astroConfig.srcDir)) {
+          injectRoute({
+            pattern: "/404",
+            entrypoint: "@mannisto/astro-i18n/internal/not-found",
+          })
+        }
+
+        if (resolved.cookie.enabled) {
+          injectScript("head-inline", Script.cookie(resolved))
+        }
+
+        addMiddleware({ entrypoint: "@mannisto/astro-i18n/internal/middleware", order: "pre" })
+      },
+
+      "astro:route:setup": ({ route }) => {
+        if (onDemandNotFoundPage && route.component.startsWith(onDemandNotFoundPage)) {
+          route.prerender = false
         }
       },
 
       "astro:config:done": ({ config: astroConfig, logger, injectTypes }) => {
         clientDir = astroConfig.build.client
-        site = astroConfig.site
         if (translationsDirectory) {
           translationData = Translations.load(translationsDirectory, resolved.locales)
           Translations.validate(translationData, resolved.locales, resolved.defaultLocale, logger)
@@ -206,18 +302,38 @@ export default function i18n(config: I18nConfig): AstroIntegration {
         })
       },
 
+      "astro:routes:resolved": ({ routes }) => {
+        const files = fileRoutes(routes)
+        const pages = pageRoutes(routes)
+        const same =
+          files.join() === resolved.fileRoutes.join() &&
+          JSON.stringify(pages) === JSON.stringify(resolved.pageRoutes)
+        if (same) return
+        resolved.fileRoutes = files
+        resolved.pageRoutes = pages
+        if (devServer) reloadVirtualModule(devServer)
+      },
+
       "astro:server:setup": ({ server, logger }) => {
+        devServer = server
         if (!translationsDirectory) return
         watchTranslations(server, resolved, translationsDirectory, logger, (data) => {
           translationData = data
         })
       },
 
-      "astro:build:done": ({ dir }) => {
+      "astro:build:done": ({ dir, logger }) => {
         if (!resolved.prefixDefaultLocale) {
           Output.moveDefaultLocale(hasAdapter ? clientDir : dir, resolved.defaultLocale)
-        } else if (!hasAdapter && resolved.detectRoot) {
-          Output.writeDetectPage(dir, resolved, site)
+          return
+        }
+        if (hasAdapter) return
+        if (resolved.detectRoot) Output.writeDetectPage(dir, resolved)
+        if (!Output.addRedirectScript(dir, resolved)) {
+          logger.warn(
+            "The build has no 404.html with a head element, so a static host cannot redirect " +
+              "paths without a locale prefix. Add a 404 page with a <head> element."
+          )
         }
       },
     },

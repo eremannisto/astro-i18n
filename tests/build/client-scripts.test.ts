@@ -37,11 +37,12 @@ function clientScripts(fixture: Fixture): string[] {
 const PRERENDERED = Fixtures.names().filter((fixture) => FIXTURES[fixture] !== "server")
 
 describe.each(PRERENDERED)("client scripts of %s", (fixture) => {
-  it("gives the browser the locales but not the translations", () => {
+  it("gives the browser the locales but not the translations and the page routes", () => {
     const code = clientScripts(fixture).join("\n")
     expect(code).toContain("Suomeksi")
     expect(code).not.toContain("Kaikki oikeudet pidätetään")
     expect(code).not.toContain("../../translations")
+    expect(code).not.toMatch(/pageRoutes["']?\s*:/)
   })
 
   it("works in the browsers of the Vite build target", async () => {
@@ -62,7 +63,7 @@ describe.each(PRERENDERED)("client scripts of %s", (fixture) => {
       ],
       { cwd: ROOT }
     )
-    expect(check.output).toContain(`checking ${scripts.length} files`)
+    expect(check.output).toMatch(new RegExp(`checking ${scripts.length} files?\\b`))
     expect(check.exitCode, check.output).toBe(0)
   })
 })
