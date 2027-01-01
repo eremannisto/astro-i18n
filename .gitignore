@@ -27,3 +27,10 @@ coverage/
 
 # Fixture builds
 tests/fixtures/**/dist/
+
+# TypeScript build info
+*.tsbuildinfo
+
+# Agent skills and local settings
+.agents/
+.claude/

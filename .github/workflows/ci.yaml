@@ -33,7 +33,9 @@ jobs:
       # publint and attw run in the build
       - run: pnpm build
       - name: Check that dist matches the build
-        run: git diff --exit-code dist
+        run: |
+          git status --porcelain dist
+          test -z "$(git status --porcelain dist)"
       - if: always()
         run: echo "Lint took $(( $(date +%s) - JOB_START )) s" >> "$GITHUB_STEP_SUMMARY"
 
