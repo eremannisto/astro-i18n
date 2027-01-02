@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.0.1 (2027-01-02)
+
+### Other changes
+
+- The README is shorter. It shows the install command, a small example and a link to the documentation.
+
+The code of the package does not change. The update needs no changes to your site.
+
 ## 4.0.0
 
 Version 4 has breaking changes. Most of them stop the build with an error that shows the new form. Do the steps in "Breaking changes" before you update.
